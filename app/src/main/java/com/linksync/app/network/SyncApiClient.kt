@@ -53,6 +53,7 @@ class SyncApiClient {
             put("tags", record.tags)
             put("note", record.note)
             put("imageUrl", record.imageUrl)
+            put("isFavorite", record.isFavorite)
             put("status", if (record.contentType == "IMAGE_TEXT") "图文存档" else "待下载")
         }.toString()
 
@@ -82,6 +83,7 @@ class SyncApiClient {
             put("tags", record.tags)
             put("note", record.note)
             put("imageUrl", record.imageUrl)
+            put("isFavorite", record.isFavorite)
             put("status", if (record.contentType == "IMAGE_TEXT") "图文存档" else "待下载")
         }.toString()
 
@@ -243,6 +245,9 @@ class SyncApiClient {
                                 note = obj.optString("note", ""),
                                 contentType = contentType,
                                 imageUrl = obj.optString("imageUrl", ""),
+                                isFavorite = obj.optString("isFavorite", "").let {
+                                    it.equals("true", ignoreCase = true) || it == "1" || it == "已收藏"
+                                },
                                 status = com.linksync.app.data.model.SyncStatus.SYNCED
                             )
                         )
