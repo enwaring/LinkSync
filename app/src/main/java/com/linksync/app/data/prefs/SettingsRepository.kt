@@ -19,9 +19,8 @@ data class AppSettings(
     val lastCapturedUrl: String = ""
 ) {
     companion object {
-        const val DEFAULT_WEB_APP_URL =
-            "https://script.google.com/macros/s/AKfycbzfh5Cc-CmA3tjg4hAIglx2oaQ8UukQGBvZzEtBEph5eZIfgIouPMPRUfzKNrzCOr2Q/exec"
-        const val DEFAULT_TOKEN = "video123456"
+        const val DEFAULT_WEB_APP_URL = ""
+        const val DEFAULT_TOKEN = ""
     }
 }
 
