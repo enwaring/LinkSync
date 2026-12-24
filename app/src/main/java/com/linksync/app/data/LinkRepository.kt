@@ -123,7 +123,12 @@ class LinkRepository(
     }
 
     suspend fun toggleFavorite(record: LinkRecord) {
-        linkDao.update(record.copy(isFavorite = !record.isFavorite))
+        val updated = record.copy(isFavorite = !record.isFavorite)
+        linkDao.update(updated)
+        val settings = settingsRepository.getSettings()
+        if (settings.webAppUrl.isNotBlank()) {
+            apiClient.updateRecord(settings.webAppUrl, settings.token, updated)
+        }
     }
 
     suspend fun pullAllFromCloud(): Result<Int> {

@@ -62,26 +62,35 @@ function handlePullAll() {
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return jsonResponse({ ok: true, items: [] });
 
+  const tz = sheet.getParent().getSpreadsheetTimeZone() || "GMT-03:00";
   const values = sheet.getRange(2, 1, lastRow - 1, 17).getValues();
-  const items = values.map(r => ({
-    id: String(r[0] || ""),
-    timestamp: String(r[1] || ""),
-    platform: String(r[2] || ""),
-    url: String(r[3] || ""),
-    title: String(r[4] || ""),
-    author: String(r[5] || ""),
-    accountId: String(r[6] || ""),
-    fansCount: String(r[7] || ""),
-    worksCount: String(r[8] || ""),
-    ipLocation: String(r[9] || ""),
-    bio: String(r[10] || ""),
-    tags: String(r[11] || ""),
-    note: String(r[12] || ""),
-    status: String(r[13] || ""),
-    imageUrl: String(r[14] || ""),
-    isFavorite: String(r[15] || ""),
-    videoUrl: String(r[16] || "")
-  })).filter(it => it.id || it.url);
+  const items = values.map(r => {
+    let ts = r[1];
+    if (ts instanceof Date) {
+      ts = Utilities.formatDate(ts, tz, "yyyy-MM-dd HH:mm:ss");
+    } else {
+      ts = String(ts || "");
+    }
+    return {
+      id: String(r[0] || ""),
+      timestamp: ts,
+      platform: String(r[2] || ""),
+      url: String(r[3] || ""),
+      title: String(r[4] || ""),
+      author: String(r[5] || ""),
+      accountId: String(r[6] || ""),
+      fansCount: String(r[7] || ""),
+      worksCount: String(r[8] || ""),
+      ipLocation: String(r[9] || ""),
+      bio: String(r[10] || ""),
+      tags: String(r[11] || ""),
+      note: String(r[12] || ""),
+      status: String(r[13] || ""),
+      imageUrl: String(r[14] || ""),
+      isFavorite: String(r[15] || ""),
+      videoUrl: String(r[16] || "")
+    };
+  }).filter(it => it.id || it.url);
 
   return jsonResponse({ ok: true, items });
 }
