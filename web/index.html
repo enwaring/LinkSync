@@ -755,6 +755,7 @@
           <button id="saveItemBtn" class="success">保存修改</button>
           <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">打开原链接</a>
           <button id="copyUrlBtn">复制原链接</button>
+          <button id="downloadParseBtn" class="primary">去水印下载</button>
           <button id="copyIdBtn">复制 ID</button>
           ${driveVideoId ? `<a href="https://drive.google.com/file/d/${driveVideoId}/view" target="_blank" rel="noopener" style="background:var(--blue);">新窗口看视频</a>` : ""}
           <button onclick="closeDetail()">关闭</button>
@@ -779,6 +780,12 @@
       };
 
       document.getElementById("copyUrlBtn").onclick = () => copyText(item.url, "原链接");
+      document.getElementById("downloadParseBtn").onclick = async () => {
+        await copyText(item.url, "原链接，请在新窗口粘贴解析");
+        const isXhs = (item.platform || "").includes("小红书") || (item.url || "").includes("xhslink") || (item.url || "").includes("xiaohongshu");
+        const parseUrl = isXhs ? "https://dy.kukutool.com/xiaohongshu" : "https://dy.kukutool.com/";
+        window.open(parseUrl, "_blank", "noopener");
+      };
       document.getElementById("copyIdBtn").onclick = () => copyText(item.id, "视频 ID");
 
       document.getElementById("saveItemBtn").onclick = async () => {
