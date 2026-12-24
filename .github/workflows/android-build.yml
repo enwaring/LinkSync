@@ -11,6 +11,9 @@ on:
       - ".github/workflows/android-build.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -33,9 +36,18 @@ jobs:
       - name: Build debug APK
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Upload debug APK
+      - name: Upload debug APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: LinkSync-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+
+      - name: Publish latest APK Release (direct phone download)
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: LinkSync 最新版 APK
+          body: 手机点击下方 `app-debug.apk` 即可直接下载安装。
+          files: app/build/outputs/apk/debug/app-debug.apk
+          make_latest: "true"
