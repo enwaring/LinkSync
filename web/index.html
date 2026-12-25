@@ -391,7 +391,7 @@
       <div class="brand">
         <div class="brand-dot"></div>
         <span>LinkSync 视觉看板</span>
-        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.7</span>
+        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.8</span>
       </div>
       <div class="controls">
         <input id="searchInput" class="search-input" type="search" name="linksync_search" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" placeholder="搜索标题、博主、标签、备注..." />
@@ -655,13 +655,72 @@
     }
 
     function openDetail(item) {
-      const imgs = (item.imageUrl || "").split(",").map(s => s.trim()).filter(Boolean);
+      let currentImgs = (item.imageUrl || "").split(",").map(s => s.trim()).filter(Boolean);
+      let activeIdx = 0;
       const driveVideoId = extractDriveFileId(item.videoUrl);
       const mediaEl = document.getElementById("modalMedia");
       const infoEl = document.getElementById("modalInfo");
 
+      async function saveImagesToCloud(newImgs) {
+        const joined = newImgs.join(",");
+        const res = await fetch(getApiUrl(), {
+          method: "POST",
+          body: JSON.stringify({
+            action: "update",
+            token: getToken(),
+            id: item.id,
+            imageUrl: joined
+          })
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "保存图片列表失败");
+        item.imageUrl = joined;
+        currentImgs = [...newImgs];
+        render();
+      }
+
+      async function uploadImageFile(file) {
+        if (!file || !file.type.startsWith("image/")) {
+          return showToast("请选择或粘贴图片文件");
+        }
+        showToast("正在上传截图到云端...");
+        try {
+          const base64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const s = String(reader.result || "");
+              const comma = s.indexOf(",");
+              resolve(comma >= 0 ? s.slice(comma + 1) : s);
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          const res = await fetch(getApiUrl(), {
+            method: "POST",
+            body: JSON.stringify({
+              action: "uploadImage",
+              token: getToken(),
+              id: item.id,
+              mimeType: file.type || "image/jpeg",
+              imageBase64: base64
+            })
+          });
+          const data = await res.json();
+          if (!data.ok || !data.imageUrl) throw new Error(data.error || "上传失败");
+          const updated = [...currentImgs, data.imageUrl];
+          await saveImagesToCloud(updated);
+          activeIdx = currentImgs.length - 1;
+          renderImages();
+          showToast("截图已上传并同步到云端！");
+        } catch (err) {
+          showToast("上传失败：" + err.message);
+        }
+      }
+
       function renderImages() {
         mediaEl.innerHTML = "";
+        if (activeIdx >= currentImgs.length) activeIdx = Math.max(0, currentImgs.length - 1);
+
         if (driveVideoId) {
           const sw = document.createElement("div");
           sw.className = "media-switch";
@@ -669,25 +728,29 @@
           sw.querySelector("#playVideoTab").onclick = renderVideo;
           mediaEl.appendChild(sw);
         }
-        if (imgs.length > 0) {
+
+        if (currentImgs.length > 0) {
           const mainImg = document.createElement("img");
           mainImg.id = "mainPreview";
-          mainImg.src = imgs[0];
+          mainImg.src = currentImgs[activeIdx];
           mainImg.referrerPolicy = "no-referrer";
           mainImg.alt = "预览";
           mediaEl.appendChild(mainImg);
-          if (imgs.length > 1) {
+
+          if (currentImgs.length > 1) {
             const strip = document.createElement("div");
             strip.className = "thumb-strip";
-            imgs.forEach((src, idx) => {
+            currentImgs.forEach((src, idx) => {
               const t = document.createElement("img");
               t.src = src;
               t.referrerPolicy = "no-referrer";
-              if (idx === 0) t.className = "active";
+              if (idx === activeIdx) t.className = "active";
               t.onclick = () => {
-                document.getElementById("mainPreview").src = src;
+                activeIdx = idx;
+                mainImg.src = src;
                 strip.querySelectorAll("img").forEach(x => x.classList.remove("active"));
                 t.classList.add("active");
+                updateImgControls();
               };
               strip.appendChild(t);
             });
@@ -696,9 +759,91 @@
         } else {
           const ph = document.createElement("div");
           ph.className = "cover-placeholder";
-          ph.textContent = "暂无上传图片";
+          ph.textContent = "暂无上传图片（可直接 Ctrl+V 粘贴截图或点击下方上传）";
           mediaEl.appendChild(ph);
         }
+
+        const ctrlBar = document.createElement("div");
+        ctrlBar.className = "media-switch";
+        ctrlBar.style.flexWrap = "wrap";
+        ctrlBar.style.marginTop = "4px";
+        ctrlBar.innerHTML = `
+          <button id="uploadImgBtn">上传截图</button>
+          <button id="pasteImgBtn">粘贴截图</button>
+          <button id="setCoverBtn" style="display:none;">设为封面</button>
+          <button id="delImgBtn" style="display:none;color:#fca5a5;">删除此图</button>
+          <input id="imgFileInput" type="file" accept="image/*" multiple style="display:none;" />
+        `;
+        mediaEl.appendChild(ctrlBar);
+
+        const setCoverBtn = ctrlBar.querySelector("#setCoverBtn");
+        const delImgBtn = ctrlBar.querySelector("#delImgBtn");
+        const fileInput = ctrlBar.querySelector("#imgFileInput");
+
+        function updateImgControls() {
+          setCoverBtn.style.display = (currentImgs.length > 1 && activeIdx > 0) ? "inline-block" : "none";
+          delImgBtn.style.display = currentImgs.length > 0 ? "inline-block" : "none";
+        }
+        updateImgControls();
+
+        ctrlBar.querySelector("#uploadImgBtn").onclick = () => fileInput.click();
+        fileInput.onchange = async () => {
+          for (const f of fileInput.files) {
+            await uploadImageFile(f);
+          }
+          fileInput.value = "";
+        };
+
+        ctrlBar.querySelector("#pasteImgBtn").onclick = async () => {
+          try {
+            const clipItems = await navigator.clipboard.read();
+            let found = false;
+            for (const ci of clipItems) {
+              const imgType = ci.types.find(t => t.startsWith("image/"));
+              if (imgType) {
+                const blob = await ci.getType(imgType);
+                await uploadImageFile(new File([blob], "paste.png", { type: imgType }));
+                found = true;
+                break;
+              }
+            }
+            if (!found) showToast("剪贴板里没有检测到图片");
+          } catch {
+            showToast("请直接按 Ctrl+V 粘贴截图");
+          }
+        };
+
+        setCoverBtn.onclick = async () => {
+          if (activeIdx <= 0 || activeIdx >= currentImgs.length) return;
+          const target = currentImgs[activeIdx];
+          const reordered = [target, ...currentImgs.filter((_, i) => i !== activeIdx)];
+          try {
+            await saveImagesToCloud(reordered);
+            activeIdx = 0;
+            renderImages();
+            showToast("已设为封面并同步到云端！");
+          } catch (err) {
+            showToast("设置封面失败：" + err.message);
+          }
+        };
+
+        delImgBtn.onclick = async () => {
+          if (currentImgs.length === 0) return;
+          const target = currentImgs[activeIdx];
+          const remaining = currentImgs.filter((_, i) => i !== activeIdx);
+          try {
+            await saveImagesToCloud(remaining);
+            fetch(getApiUrl(), {
+              method: "POST",
+              body: JSON.stringify({ action: "deleteImage", token: getToken(), imageUrl: target })
+            }).catch(() => {});
+            activeIdx = Math.max(0, activeIdx - 1);
+            renderImages();
+            showToast("已删除该截图");
+          } catch (err) {
+            showToast("删除失败：" + err.message);
+          }
+        };
       }
 
       function renderVideo() {
@@ -714,6 +859,7 @@
         mediaEl.appendChild(iframe);
       }
 
+      window._activeModalUpload = uploadImageFile;
       renderImages();
 
       const favState = isFav(item);
@@ -880,7 +1026,24 @@
 
     function closeDetail() {
       document.getElementById("detailModal").classList.remove("open");
+      window._activeModalUpload = null;
     }
+
+    document.addEventListener("paste", (e) => {
+      if (!document.getElementById("detailModal").classList.contains("open")) return;
+      if (!window._activeModalUpload) return;
+      const items = (e.clipboardData || {}).items || [];
+      for (const it of items) {
+        if (it.type && it.type.startsWith("image/")) {
+          const file = it.getAsFile();
+          if (file) {
+            e.preventDefault();
+            window._activeModalUpload(file);
+            return;
+          }
+        }
+      }
+    });
 
     function escapeHtml(str) {
       return String(str)
