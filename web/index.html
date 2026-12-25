@@ -773,10 +773,34 @@
 
       let draftFav = favState;
       const favBtn = document.getElementById("favToggleBtn");
-      favBtn.onclick = () => {
+      favBtn.onclick = async () => {
         draftFav = !draftFav;
         favBtn.textContent = draftFav ? "★" : "☆";
         favBtn.classList.toggle("is-fav", draftFav);
+        favBtn.disabled = true;
+        try {
+          const res = await fetch(getApiUrl(), {
+            method: "POST",
+            body: JSON.stringify({
+              action: "update",
+              token: getToken(),
+              id: item.id,
+              isFavorite: draftFav
+            })
+          });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || "保存收藏失败");
+          item.isFavorite = draftFav ? "true" : "";
+          render();
+          showToast(draftFav ? "已收藏并同步到云端" : "已取消收藏并同步到云端");
+        } catch (err) {
+          draftFav = !draftFav;
+          favBtn.textContent = draftFav ? "★" : "☆";
+          favBtn.classList.toggle("is-fav", draftFav);
+          showToast("收藏同步失败：" + err.message);
+        } finally {
+          favBtn.disabled = false;
+        }
       };
 
       document.getElementById("copyUrlBtn").onclick = () => copyText(item.url, "原链接");
