@@ -391,7 +391,7 @@
       <div class="brand">
         <div class="brand-dot"></div>
         <span>LinkSync 视觉看板</span>
-        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.13</span>
+        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.14</span>
       </div>
       <div class="controls">
         <input id="searchInput" class="search-input" type="search" name="linksync_search" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" placeholder="搜索标题、博主、标签、备注..." />
@@ -716,7 +716,12 @@
     function openDetail(item) {
       let currentImgs = (item.imageUrl || "").split(",").map(s => s.trim()).filter(Boolean);
       let activeIdx = 0;
-      const driveVideoId = extractDriveFileId(item.videoUrl);
+      const driveVideoIds = (item.videoUrl || "")
+        .split(",")
+        .map(s => extractDriveFileId(s.trim()))
+        .filter(Boolean);
+      const driveVideoId = driveVideoIds[0] || "";
+      let activeVideoIdx = 0;
       const mediaEl = document.getElementById("modalMedia");
       const infoEl = document.getElementById("modalInfo");
 
@@ -909,11 +914,29 @@
         mediaEl.innerHTML = "";
         const sw = document.createElement("div");
         sw.className = "media-switch";
-        sw.innerHTML = `<button id="showImgTab">截图预览</button><button class="active">播放已存视频</button>`;
+        sw.innerHTML = `<button id="showImgTab">截图预览</button><button class="active">播放已存视频${driveVideoIds.length > 1 ? ` (${driveVideoIds.length})` : ""}</button>`;
         sw.querySelector("#showImgTab").onclick = renderImages;
         mediaEl.appendChild(sw);
+
+        if (driveVideoIds.length > 1) {
+          const vSwitch = document.createElement("div");
+          vSwitch.className = "media-switch";
+          vSwitch.style.flexWrap = "wrap";
+          driveVideoIds.forEach((vid, idx) => {
+            const b = document.createElement("button");
+            b.textContent = `视频 ${idx + 1}`;
+            if (idx === activeVideoIdx) b.className = "active";
+            b.onclick = () => {
+              activeVideoIdx = idx;
+              renderVideo();
+            };
+            vSwitch.appendChild(b);
+          });
+          mediaEl.appendChild(vSwitch);
+        }
+
         const iframe = document.createElement("iframe");
-        iframe.src = `https://drive.google.com/file/d/${driveVideoId}/preview`;
+        iframe.src = `https://drive.google.com/file/d/${driveVideoIds[activeVideoIdx]}/preview`;
         iframe.allow = "autoplay; fullscreen";
         mediaEl.appendChild(iframe);
       }

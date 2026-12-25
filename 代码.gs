@@ -218,6 +218,7 @@ function handleScanVideos() {
     let scanned = 0;
     let matched = 0;
 
+    const matchedMap = {}; // rowIndex -> [fileUrl, ...]
     while (files.hasNext()) {
       const f = files.next();
       if (f.isTrashed()) continue;
@@ -228,20 +229,27 @@ function handleScanVideos() {
       for (let i = 0; i < rows.length; i++) {
         const id = String(rows[i][0] || "").trim();
         if (!id) continue;
-        // 支持完整 ID 或前 8 位短 ID 匹配
+        // 支持完整 ID 或前 8 位短 ID 匹配，允许同一 ID 绑定多个视频
         const shortId = id.slice(0, 8);
         if (name.includes(id) || (shortId.length >= 8 && name.includes(shortId))) {
-          if (String(rows[i][16] || "") !== fileUrl || String(rows[i][13] || "") !== "已归档") {
-            sheet.getRange(i + 2, 17).setValue(fileUrl); // Q 列：云端视频
-            sheet.getRange(i + 2, 14).setValue("已归档"); // N 列：状态
-            rows[i][16] = fileUrl;
-            rows[i][13] = "已归档";
-            matched++;
+          if (!matchedMap[i]) matchedMap[i] = [];
+          if (!matchedMap[i].includes(fileUrl)) {
+            matchedMap[i].push(fileUrl);
           }
           break;
         }
       }
     }
+
+    Object.keys(matchedMap).forEach(k => {
+      const i = Number(k);
+      const joined = matchedMap[i].join(",");
+      if (String(rows[i][16] || "") !== joined || String(rows[i][13] || "") !== "已归档") {
+        sheet.getRange(i + 2, 17).setValue(joined); // Q 列：云端视频（逗号分隔多视频）
+        sheet.getRange(i + 2, 14).setValue("已归档"); // N 列：状态
+        matched += matchedMap[i].length;
+      }
+    });
 
     return jsonResponse({ ok: true, scanned, matched, folderName: CONFIG.VIDEO_FOLDER_NAME });
   } catch (err) {
