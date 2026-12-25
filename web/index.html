@@ -391,10 +391,11 @@
       <div class="brand">
         <div class="brand-dot"></div>
         <span>LinkSync 视觉看板</span>
-        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.12</span>
+        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.13</span>
       </div>
       <div class="controls">
         <input id="searchInput" class="search-input" type="search" name="linksync_search" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" placeholder="搜索标题、博主、标签、备注..." />
+        <button id="addRecordBtn" class="success">+ 新建记录</button>
         <button id="randomBtn">随机复盘</button>
         <button id="scanVideosBtn">扫描匹配视频</button>
         <button id="refreshBtn" class="primary">刷新数据</button>
@@ -408,6 +409,8 @@
       <button class="active" data-platform="ALL">全部</button>
       <button data-platform="抖音">抖音</button>
       <button data-platform="小红书">小红书</button>
+      <button data-platform="哔哩哔哩">哔哩哔哩</button>
+      <button data-platform="自有素材">自有素材</button>
       <button data-platform="其他">其他</button>
       <button id="onlyImgBtn">只看有图</button>
       <button id="onlyFavBtn">★ 收藏夹</button>
@@ -425,6 +428,61 @@
     <div class="modal" onclick="event.stopPropagation()">
       <div class="modal-media" id="modalMedia"></div>
       <div class="modal-info" id="modalInfo"></div>
+    </div>
+  </div>
+
+  <!-- Add Record Modal -->
+  <div id="addModal" class="modal-backdrop">
+    <div class="settings-box" onclick="event.stopPropagation()">
+      <h3>新建记录 / 上传自有素材</h3>
+      <div class="form-grid">
+        <div class="field full">
+          <label>原链接（上传自有图片/视频可留空）</label>
+          <input id="newUrl" type="text" placeholder="https://... 或留空" />
+        </div>
+        <div class="field">
+          <label>平台</label>
+          <select id="newPlatform">
+            <option value="小红书">小红书</option>
+            <option value="抖音">抖音</option>
+            <option value="哔哩哔哩">哔哩哔哩</option>
+            <option value="自有素材">自有素材</option>
+            <option value="其他">其他</option>
+          </select>
+        </div>
+        <div class="field">
+          <label>状态</label>
+          <select id="newStatus">
+            <option value="待下载">待下载</option>
+            <option value="图文存档">图文存档</option>
+            <option value="已归档">已归档</option>
+          </select>
+        </div>
+        <div class="field full">
+          <label>标题</label>
+          <input id="newTitle" type="text" placeholder="输入标题..." />
+        </div>
+        <div class="field">
+          <label>博主 / 来源</label>
+          <input id="newAuthor" type="text" placeholder="可选" />
+        </div>
+        <div class="field">
+          <label>标签</label>
+          <input id="newTags" type="text" placeholder="可选，空格或逗号分隔" />
+        </div>
+        <div class="field full">
+          <label>备注</label>
+          <textarea id="newNote" placeholder="可选备注..."></textarea>
+        </div>
+        <div class="field full">
+          <label>上传封面/截图（可选，支持多选）</label>
+          <input id="newImages" type="file" accept="image/*" multiple />
+        </div>
+      </div>
+      <div style="display:flex;gap:10px;justify-content:flex-end;margin-top:8px;">
+        <button onclick="closeAddModal()">取消</button>
+        <button id="submitAddBtn" class="success">创建并同步</button>
+      </div>
     </div>
   </div>
 
@@ -1055,9 +1113,93 @@
     }
 
     document.getElementById("detailModal").onclick = closeDetail;
+    document.getElementById("addModal").onclick = closeAddModal;
     document.getElementById("settingsModal").onclick = closeSettings;
     document.getElementById("settingsBtn").onclick = openSettings;
+    document.getElementById("addRecordBtn").onclick = openAddModal;
     document.getElementById("refreshBtn").onclick = fetchData;
+
+    function openAddModal() {
+      document.getElementById("newUrl").value = "";
+      document.getElementById("newTitle").value = "";
+      document.getElementById("newAuthor").value = "";
+      document.getElementById("newTags").value = "";
+      document.getElementById("newNote").value = "";
+      document.getElementById("newImages").value = "";
+      document.getElementById("addModal").classList.add("open");
+    }
+    function closeAddModal() {
+      document.getElementById("addModal").classList.remove("open");
+    }
+
+    document.getElementById("submitAddBtn").onclick = async () => {
+      const apiUrl = getApiUrl();
+      const token = getToken();
+      if (!apiUrl || !token) return openSettings();
+      const btn = document.getElementById("submitAddBtn");
+      btn.disabled = true;
+      btn.textContent = "创建中...";
+
+      const newId = (crypto.randomUUID ? crypto.randomUUID() : ("web-" + Date.now() + "-" + Math.random().toString(16).slice(2)));
+      const files = Array.from(document.getElementById("newImages").files || []);
+      const uploadedUrls = [];
+
+      try {
+        for (const file of files) {
+          btn.textContent = `上传图片 ${uploadedUrls.length + 1}/${files.length}...`;
+          const base64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onload = () => {
+              const s = String(reader.result || "");
+              const comma = s.indexOf(",");
+              resolve(comma >= 0 ? s.slice(comma + 1) : s);
+            };
+            reader.onerror = reject;
+            reader.readAsDataURL(file);
+          });
+          const uRes = await fetch(apiUrl, {
+            method: "POST",
+            body: JSON.stringify({
+              action: "uploadImage",
+              token,
+              id: newId,
+              mimeType: file.type || "image/jpeg",
+              imageBase64: base64
+            })
+          });
+          const uData = await uRes.json();
+          if (uData.ok && uData.imageUrl) uploadedUrls.push(uData.imageUrl);
+        }
+
+        const payload = {
+          action: "append",
+          token,
+          id: newId,
+          url: document.getElementById("newUrl").value.trim(),
+          platform: document.getElementById("newPlatform").value,
+          status: document.getElementById("newStatus").value,
+          title: document.getElementById("newTitle").value.trim() || "未命名记录",
+          author: document.getElementById("newAuthor").value.trim(),
+          tags: document.getElementById("newTags").value.trim(),
+          note: document.getElementById("newNote").value.trim(),
+          imageUrl: uploadedUrls.join(",")
+        };
+        const res = await fetch(apiUrl, {
+          method: "POST",
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!data.ok) throw new Error(data.error || "创建失败");
+        closeAddModal();
+        showToast("已新建记录并同步到云端！");
+        await fetchData();
+      } catch (err) {
+        showToast("创建失败：" + err.message);
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "创建并同步";
+      }
+    };
     scanVideosBtn.onclick = scanVideos;
     document.getElementById("randomBtn").onclick = () => {
       const list = getFilteredItems();

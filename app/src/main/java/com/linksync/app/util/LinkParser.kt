@@ -30,6 +30,7 @@ object LinkParser {
 
     const val PLATFORM_XHS = "小红书"
     const val PLATFORM_DOUYIN = "抖音"
+    const val PLATFORM_BILIBILI = "哔哩哔哩"
     const val PLATFORM_OTHER = "其他"
 
     /**
@@ -70,6 +71,9 @@ object LinkParser {
             lower.contains("v.douyin.com") ||
                 lower.contains("douyin.com") ||
                 lower.contains("iesdouyin.com") -> PLATFORM_DOUYIN
+            lower.contains("b23.tv") ||
+                lower.contains("bilibili.com") ||
+                lower.contains("bili2233.cn") -> PLATFORM_BILIBILI
             else -> PLATFORM_OTHER
         }
     }
@@ -82,6 +86,22 @@ object LinkParser {
                 val rawTitle = prefix.substring(authorMatch.range.last + 1)
                 return author to rawTitle.replace(Regex("""\s+"""), "")
             }
+        }
+
+        if (platform == PLATFORM_BILIBILI) {
+            val cleaned = prefix
+                .replace(Regex("""[【】]"""), "")
+                .replace(Regex("""\s*[-_]\s*哔哩哔哩.*$"""), "")
+                .replace(Regex("""\s+"""), " ")
+                .trim()
+            val upMatch = Regex("""(?:UP主|作者)[:：]\s*([^\s,，/]+)""").find(cleaned)
+            val author = upMatch?.groupValues?.get(1)?.trim().orEmpty()
+            val title = if (upMatch != null) {
+                cleaned.replace(upMatch.value, "").trim()
+            } else {
+                cleaned
+            }
+            return author to title
         }
 
         val cleanedTitle = prefix
