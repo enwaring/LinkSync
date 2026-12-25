@@ -3,15 +3,33 @@
     [string]$FilePath
 )
 
-# 可选：如果你安装了 Google Drive 桌面版，把下面路径改成你的云端硬盘同步文件夹
-# 例如: "G:\我的云端硬盘\LinkSync_Videos" 或 "G:\My Drive\视频数据库"
-$DriveSyncFolder = ""
+$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
+$ConfigFile = Join-Path $ScriptDir "drive_folder.txt"
 
-Write-Host "=== LinkSync 视频 ID 绑定工具 ===" -ForegroundColor Cyan
+Write-Host "=== LinkSync 视频 ID 绑定并移动工具 ===" -ForegroundColor Cyan
+
+# 读取或首次设置 Google Drive 同步文件夹路径
+$DriveSyncFolder = ""
+if (Test-Path $ConfigFile) {
+    $DriveSyncFolder = (Get-Content $ConfigFile -Raw -Encoding UTF8).Trim()
+}
+
+if (-not $DriveSyncFolder -or -not (Test-Path $DriveSyncFolder)) {
+    Write-Host ""
+    Write-Host "首次使用：请设置你的 Google 云端硬盘本地同步文件夹路径" -ForegroundColor Yellow
+    Write-Host "例如：G:\我的云端硬盘\LinkSync_Videos  或  G:\My Drive\视频数据库" -ForegroundColor DarkGray
+    $inputFolder = (Read-Host "请输入或拖入文件夹路径（直接回车跳过移动，仅重命名）").Trim('"').Trim("'")
+    if ($inputFolder -and (Test-Path $inputFolder)) {
+        $DriveSyncFolder = $inputFolder
+        Set-Content -Path $ConfigFile -Value $DriveSyncFolder -Encoding UTF8
+        Write-Host "已记住文件夹路径：$DriveSyncFolder" -ForegroundColor Green
+    } else {
+        $DriveSyncFolder = ""
+    }
+}
 
 if (-not $FilePath -or -not (Test-Path $FilePath)) {
-    $FilePath = Read-Host "请拖入视频文件或输入完整路径"
-    $FilePath = $FilePath.Trim('"').Trim("'")
+    $FilePath = (Read-Host "请拖入视频文件或输入完整路径").Trim('"').Trim("'")
 }
 
 if (-not (Test-Path $FilePath)) {
@@ -20,7 +38,7 @@ if (-not (Test-Path $FilePath)) {
     exit 1
 }
 
-# 尝试从剪贴板读取 ID，否则手动粘贴
+# 尝试从剪贴板读取 ID
 $clipId = (Get-Clipboard -ErrorAction SilentlyContinue)
 if ($clipId) { $clipId = $clipId.Trim() }
 
@@ -46,6 +64,7 @@ if ($shortId.Length -gt 8) { $shortId = $shortId.Substring(0, 8) }
 $item = Get-Item $FilePath
 if ($item.Name -like "*$shortId*") {
     Write-Host "文件名已包含 ID ($shortId)，无需重复重命名。" -ForegroundColor Yellow
+    $newName = $item.Name
     $newPath = $item.FullName
 } else {
     $newName = "${shortId}_$($item.Name)"
@@ -55,16 +74,15 @@ if ($item.Name -like "*$shortId*") {
 }
 
 if ($DriveSyncFolder -and (Test-Path $DriveSyncFolder)) {
-    $dest = Join-Path $DriveSyncFolder (Split-Path $newPath -Leaf)
-    Copy-Item -Path $newPath -Destination $dest -Force
-    Write-Host "已复制到 Google Drive 同步文件夹: $dest" -ForegroundColor Green
+    $dest = Join-Path $DriveSyncFolder $newName
+    Move-Item -Path $newPath -Destination $dest -Force
+    Write-Host "已移动到 Google 云端硬盘文件夹: $dest" -ForegroundColor Green
     Write-Host "等待同步完成后，在网页看板点击「扫描匹配视频」即可自动关联！" -ForegroundColor Cyan
 } else {
     Write-Host ""
-    Write-Host "提示：请把该文件上传到 Google Drive 的 LinkSync_Videos 文件夹，然后点击看板「扫描匹配视频」。" -ForegroundColor Yellow
-    Write-Host "（如需全自动同步，请编辑本脚本第 8 行的 `$DriveSyncFolder 路径）" -ForegroundColor DarkGray
+    Write-Host "已重命名完成。如需自动移动，请下次运行时输入 Google 云端硬盘同步文件夹路径。" -ForegroundColor Yellow
     Start-Process explorer.exe "/select,`"$newPath`""
 }
 
 Write-Host ""
-Pause
+Start-Sleep -Seconds 2
