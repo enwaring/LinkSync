@@ -231,11 +231,11 @@ function handleScanVideos() {
         // 支持完整 ID 或前 8 位短 ID 匹配
         const shortId = id.slice(0, 8);
         if (name.includes(id) || (shortId.length >= 8 && name.includes(shortId))) {
-          if (String(rows[i][16] || "") !== fileUrl || String(rows[i][13] || "") !== "已下载") {
+          if (String(rows[i][16] || "") !== fileUrl || String(rows[i][13] || "") !== "已归档") {
             sheet.getRange(i + 2, 17).setValue(fileUrl); // Q 列：云端视频
-            sheet.getRange(i + 2, 14).setValue("已下载"); // N 列：状态
+            sheet.getRange(i + 2, 14).setValue("已归档"); // N 列：状态
             rows[i][16] = fileUrl;
-            rows[i][13] = "已下载";
+            rows[i][13] = "已归档";
             matched++;
           }
           break;

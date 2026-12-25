@@ -391,7 +391,7 @@
       <div class="brand">
         <div class="brand-dot"></div>
         <span>LinkSync 视觉看板</span>
-        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.4</span>
+        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.5</span>
       </div>
       <div class="controls">
         <input id="searchInput" class="search-input" type="search" name="linksync_search" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" placeholder="搜索标题、博主、标签、备注..." />
@@ -509,7 +509,7 @@
     }
 
     function isDownloaded(item) {
-      return Boolean((item.videoUrl || "").trim()) || item.status === "已下载";
+      return Boolean((item.videoUrl || "").trim()) || item.status === "已下载" || item.status === "已归档";
     }
 
     function extractDriveFileId(urlOrId) {
@@ -606,7 +606,7 @@
 
         const imgBadge = imgs.length > 1 ? `<span class="badge img-count">${imgs.length} 图</span>` : "";
         const typeBadge = item.status === "图文存档" ? `<span class="badge">图文</span>` : "";
-        const dlBadge = isDownloaded(item) ? `<span class="badge downloaded">已下载</span>` : "";
+        const dlBadge = isDownloaded(item) ? `<span class="badge downloaded">${item.status === "已归档" ? "已归档" : "已下载"}</span>` : "";
         const favBadge = isFav(item) ? `<span class="badge fav">★</span>` : "";
 
         card.innerHTML = `

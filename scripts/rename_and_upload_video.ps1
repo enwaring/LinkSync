@@ -96,11 +96,11 @@ if ($DriveSyncFolder -and (Test-Path $DriveSyncFolder)) {
                 action = "update"
                 token  = $cfg.token
                 id     = $inputId.Trim()
-                status = "已下载"
+                status = "已归档"
             } | ConvertTo-Json -Compress
             $resp = Invoke-RestMethod -Method Post -Uri $cfg.webAppUrl -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -TimeoutSec 15
             if ($resp.ok) {
-                Write-Host "已自动同步云端状态为：已下载！" -ForegroundColor Cyan
+                Write-Host "已自动同步云端状态为：已归档！" -ForegroundColor Cyan
             } else {
                 Write-Host "云端状态更新返回错误：$($resp.error)" -ForegroundColor Yellow
             }
