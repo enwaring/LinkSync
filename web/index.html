@@ -391,7 +391,7 @@
       <div class="brand">
         <div class="brand-dot"></div>
         <span>LinkSync 视觉看板</span>
-        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.5</span>
+        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.6</span>
       </div>
       <div class="controls">
         <input id="searchInput" class="search-input" type="search" name="linksync_search" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" placeholder="搜索标题、博主、标签、备注..." />
@@ -807,9 +807,7 @@
       document.getElementById("copyUrlBtn").onclick = () => copyText(item.url, "原链接");
       document.getElementById("downloadParseBtn").onclick = async () => {
         await copyText(item.url, "原链接，请在新窗口粘贴解析");
-        const isXhs = (item.platform || "").includes("小红书") || (item.url || "").includes("xhslink") || (item.url || "").includes("xiaohongshu");
-        const parseUrl = isXhs ? "https://dy.kukutool.com/xiaohongshu" : "https://dy.kukutool.com/";
-        window.open(parseUrl, "_blank", "noopener");
+        window.open("https://dy.kukutool.com/xiaohongshu", "_blank", "noopener");
       };
       document.getElementById("copyIdBtn").onclick = () => copyText(item.id, "视频 ID");
 
