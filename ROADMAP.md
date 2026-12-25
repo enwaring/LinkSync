@@ -18,7 +18,7 @@
 - [x] **已下载/已归档视频关联与播放**：自动扫描匹配 `SUBIR` 文件夹、卡片徽章与筛选、内嵌 Google Drive `/preview` 播放、上传/粘贴/设为封面/删除截图。
 
 ### Android 客户端（App）
-- [ ] *（待补充）*
+- [ ] **加强哔哩哔哩（Bilibili）视频链接支持**：完善 B 站分享链接/短链（`b23.tv` / `bilibili.com`）的识别、标题/UP 主提取与平台分类归档。
 
 ### 后端接口（Google Apps Script / 表格）
 - [ ] **表格新增列**：**P 列「收藏状态」**（对接 `isFavorite`）、**Q 列「云端视频」**（存储 Google Drive 视频 File ID 或预览链接）。
