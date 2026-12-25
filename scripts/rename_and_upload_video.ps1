@@ -28,11 +28,11 @@ if (-not $DriveSyncFolder -or -not (Test-Path $DriveSyncFolder)) {
     }
 }
 
-if (-not $FilePath -or -not (Test-Path $FilePath)) {
+if (-not $FilePath -or -not (Test-Path -LiteralPath $FilePath)) {
     $FilePath = (Read-Host "请拖入视频文件或输入完整路径").Trim('"').Trim("'")
 }
 
-if (-not (Test-Path $FilePath)) {
+if (-not (Test-Path -LiteralPath $FilePath)) {
     Write-Host "错误：找不到文件 $FilePath" -ForegroundColor Red
     Pause
     exit 1
@@ -61,7 +61,7 @@ if ([string]::IsNullOrWhiteSpace($inputId)) {
 $shortId = $inputId.Trim()
 if ($shortId.Length -gt 8) { $shortId = $shortId.Substring(0, 8) }
 
-$item = Get-Item $FilePath
+$item = Get-Item -LiteralPath $FilePath
 if ($item.Name -like "*$shortId*") {
     Write-Host "文件名已包含 ID ($shortId)，无需重复重命名。" -ForegroundColor Yellow
     $newName = $item.Name
@@ -69,14 +69,18 @@ if ($item.Name -like "*$shortId*") {
 } else {
     $newName = "${shortId}_$($item.Name)"
     $newPath = Join-Path $item.DirectoryName $newName
-    Rename-Item -Path $item.FullName -NewName $newName
+    Rename-Item -LiteralPath $item.FullName -NewName $newName
     Write-Host "已重命名为: $newName" -ForegroundColor Green
 }
 
-if ($DriveSyncFolder -and (Test-Path $DriveSyncFolder)) {
+if ($DriveSyncFolder -and (Test-Path -LiteralPath $DriveSyncFolder)) {
     $dest = Join-Path $DriveSyncFolder $newName
-    Move-Item -Path $newPath -Destination $dest -Force
-    Write-Host "已移动到 Google 云端硬盘文件夹: $dest" -ForegroundColor Green
+    if ($newPath.TrimEnd('\') -ieq $dest.TrimEnd('\')) {
+        Write-Host "文件已在 Google 云端硬盘文件夹中，无需移动。" -ForegroundColor Yellow
+    } else {
+        Move-Item -LiteralPath $newPath -Destination $dest -Force
+        Write-Host "已移动到 Google 云端硬盘文件夹: $dest" -ForegroundColor Green
+    }
 
     # 联动更新云端状态为「已下载」
     $ApiConfigFile = Join-Path $ScriptDir "api_config.json"
