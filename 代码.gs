@@ -5,7 +5,7 @@ const CONFIG = {
   SHEET_NAME: "链接队列",
   TOKEN: "REPLACE_WITH_YOUR_NEW_TOKEN", // ← 改成你自己的新 Token（不要提交到公开仓库）
   IMAGE_FOLDER_NAME: "LinkSync_Images",
-  VIDEO_FOLDER_NAME: "LinkSync_Videos" // ← 如果你在云端硬盘建的是「视频数据库」，改成 "视频数据库"
+  VIDEO_FOLDER_NAME: "SUBIR"
 };
 
 function jsonResponse(obj) {
