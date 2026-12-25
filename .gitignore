@@ -19,3 +19,7 @@ local.properties
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Local script user configs
+scripts/drive_folder.txt
+scripts/api_config.json

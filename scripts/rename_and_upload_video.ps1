@@ -77,7 +77,37 @@ if ($DriveSyncFolder -and (Test-Path $DriveSyncFolder)) {
     $dest = Join-Path $DriveSyncFolder $newName
     Move-Item -Path $newPath -Destination $dest -Force
     Write-Host "已移动到 Google 云端硬盘文件夹: $dest" -ForegroundColor Green
-    Write-Host "等待同步完成后，在网页看板点击「扫描匹配视频」即可自动关联！" -ForegroundColor Cyan
+
+    # 联动更新云端状态为「已下载」
+    $ApiConfigFile = Join-Path $ScriptDir "api_config.json"
+    if (-not (Test-Path $ApiConfigFile)) {
+        Write-Host ""
+        Write-Host "首次联动云端：请输入 Apps Script Web App URL 和 Token（直接回车跳过）" -ForegroundColor Yellow
+        $apiUrl = (Read-Host "Web App URL").Trim()
+        if ($apiUrl) {
+            $token = (Read-Host "Token").Trim()
+            @{ webAppUrl = $apiUrl; token = $token } | ConvertTo-Json | Set-Content -Path $ApiConfigFile -Encoding UTF8
+        }
+    }
+    if (Test-Path $ApiConfigFile) {
+        try {
+            $cfg = Get-Content $ApiConfigFile -Raw -Encoding UTF8 | ConvertFrom-Json
+            $body = @{
+                action = "update"
+                token  = $cfg.token
+                id     = $inputId.Trim()
+                status = "已下载"
+            } | ConvertTo-Json -Compress
+            $resp = Invoke-RestMethod -Method Post -Uri $cfg.webAppUrl -ContentType "application/json; charset=utf-8" -Body ([System.Text.Encoding]::UTF8.GetBytes($body)) -TimeoutSec 15
+            if ($resp.ok) {
+                Write-Host "已自动同步云端状态为：已下载！" -ForegroundColor Cyan
+            } else {
+                Write-Host "云端状态更新返回错误：$($resp.error)" -ForegroundColor Yellow
+            }
+        } catch {
+            Write-Host "云端状态更新失败（可稍后在看板点「扫描匹配视频」）：$($_.Exception.Message)" -ForegroundColor Yellow
+        }
+    }
 } else {
     Write-Host ""
     Write-Host "已重命名完成。如需自动移动，请下次运行时输入 Google 云端硬盘同步文件夹路径。" -ForegroundColor Yellow
