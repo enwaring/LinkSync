@@ -391,7 +391,7 @@
       <div class="brand">
         <div class="brand-dot"></div>
         <span>LinkSync 视觉看板</span>
-        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.8</span>
+        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.9</span>
       </div>
       <div class="controls">
         <input id="searchInput" class="search-input" type="search" name="linksync_search" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" placeholder="搜索标题、博主、标签、备注..." />
@@ -552,6 +552,8 @@
       const url = getApiUrl();
       const token = getToken();
       if (!url || !token) return;
+      const prevStats = statsText.textContent;
+      statsText.textContent = `${prevStats} · 正在扫描视频...`;
       try {
         const res = await fetch(url, {
           method: "POST",
@@ -561,9 +563,11 @@
         if (data.ok && (data.matched || 0) > 0) {
           showToast(`已自动关联 ${data.matched} 个已归档视频`);
           await fetchData(false);
+        } else {
+          statsText.textContent = prevStats;
         }
       } catch {
-        // 静默失败不打扰用户
+        statsText.textContent = prevStats;
       }
     }
 
@@ -1056,7 +1060,7 @@
     document.getElementById("detailModal").onclick = closeDetail;
     document.getElementById("settingsModal").onclick = closeSettings;
     document.getElementById("settingsBtn").onclick = openSettings;
-    document.getElementById("refreshBtn").onclick = fetchData;
+    document.getElementById("refreshBtn").onclick = () => fetchData(true);
     scanVideosBtn.onclick = scanVideos;
     document.getElementById("randomBtn").onclick = () => {
       const list = getFilteredItems();
