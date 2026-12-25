@@ -391,7 +391,7 @@
       <div class="brand">
         <div class="brand-dot"></div>
         <span>LinkSync 视觉看板</span>
-        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.6</span>
+        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.7</span>
       </div>
       <div class="controls">
         <input id="searchInput" class="search-input" type="search" name="linksync_search" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" placeholder="搜索标题、博主、标签、备注..." />
@@ -523,7 +523,7 @@
       return "";
     }
 
-    async function fetchData() {
+    async function fetchData(autoScan = true) {
       const url = getApiUrl();
       const token = getToken();
       if (!url || !token) {
@@ -540,8 +540,30 @@
         if (!data.ok) throw new Error(data.error || "拉取失败");
         allItems = data.items || [];
         render();
+        if (autoScan) {
+          silentScanVideos();
+        }
       } catch (err) {
         statsText.textContent = "拉取失败: " + err.message;
+      }
+    }
+
+    async function silentScanVideos() {
+      const url = getApiUrl();
+      const token = getToken();
+      if (!url || !token) return;
+      try {
+        const res = await fetch(url, {
+          method: "POST",
+          body: JSON.stringify({ action: "scanVideos", token })
+        });
+        const data = await res.json();
+        if (data.ok && (data.matched || 0) > 0) {
+          showToast(`已自动关联 ${data.matched} 个已归档视频`);
+          await fetchData(false);
+        }
+      } catch {
+        // 静默失败不打扰用户
       }
     }
 
