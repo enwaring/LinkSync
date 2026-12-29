@@ -391,7 +391,7 @@
       <div class="brand">
         <div class="brand-dot"></div>
         <span>LinkSync 视觉看板</span>
-        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.14</span>
+        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.15</span>
       </div>
       <div class="controls">
         <input id="searchInput" class="search-input" type="search" name="linksync_search" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" placeholder="搜索标题、博主、标签、备注..." />
@@ -1009,6 +1009,7 @@
           <button id="downloadParseBtn" class="primary">去水印下载</button>
           <button id="copyIdBtn">复制 ID</button>
           ${driveVideoId ? `<a href="https://drive.google.com/file/d/${driveVideoId}/view" target="_blank" rel="noopener" style="background:var(--blue);">新窗口看视频</a>` : ""}
+          <button id="deleteItemBtn" style="color:#fca5a5;border-color:#7f1d1d;">删除记录</button>
           <button onclick="closeDetail()">关闭</button>
         </div>
       `;
@@ -1060,6 +1061,33 @@
         window.open("https://dy.kukutool.com/xiaohongshu", "_blank", "noopener");
       };
       document.getElementById("copyIdBtn").onclick = () => copyText(item.id, "视频 ID");
+
+      document.getElementById("deleteItemBtn").onclick = async () => {
+        if (!confirm(`确定要删除「${item.title || item.url || item.id}」吗？\n删除后将从云端表格中移除该行。`)) return;
+        const btn = document.getElementById("deleteItemBtn");
+        btn.disabled = true;
+        btn.textContent = "删除中...";
+        try {
+          const res = await fetch(getApiUrl(), {
+            method: "POST",
+            body: JSON.stringify({
+              action: "delete",
+              token: getToken(),
+              id: item.id
+            })
+          });
+          const data = await res.json();
+          if (!data.ok) throw new Error(data.error || "删除失败");
+          allItems = allItems.filter(x => x.id !== item.id);
+          closeDetail();
+          render();
+          showToast("已删除该记录");
+        } catch (err) {
+          showToast("删除失败：" + err.message);
+          btn.disabled = false;
+          btn.textContent = "删除记录";
+        }
+      };
 
       document.getElementById("saveItemBtn").onclick = async () => {
         const btn = document.getElementById("saveItemBtn");
