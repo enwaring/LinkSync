@@ -741,7 +741,8 @@
       const imgs = (currentSpot.imageUrl || "").split(",").map(s => s.trim()).filter(Boolean);
       const rawMedia = (currentSpot.videoUrl || "").split(",").map(s => s.trim()).filter(Boolean);
       const bgmUrls = rawMedia.filter(u => u.toLowerCase().includes("#bgm"));
-      const vids = rawMedia.filter(u => !u.toLowerCase().includes("#bgm"));
+      const liveUrls = rawMedia.filter(u => u.toLowerCase().includes("#live"));
+      const vids = rawMedia.filter(u => !u.toLowerCase().includes("#bgm") && !u.toLowerCase().includes("#live"));
       const driveVidIds = vids.map(extractDriveId).filter(Boolean);
       if (currentImgIdx >= imgs.length) currentImgIdx = 0;
       if (currentVideoIdx >= driveVidIds.length) currentVideoIdx = 0;
@@ -796,6 +797,7 @@
       metaEl.innerHTML = `
         <span>${currentSpot.author ? "@" + esc(currentSpot.author) : "未知博主"}</span>
         <span>▶ ${Number(currentSpot.playCount) || 0} 次</span>
+        ${liveUrls.length ? `<span style="color:#7dd3fc;">✨ 含 ${liveUrls.length} 张实况(已存云盘)</span>` : ""}
         ${currentSpot.tags ? `<span>#${esc(currentSpot.tags.slice(0, 26))}</span>` : ""}
       `;
 
@@ -907,7 +909,8 @@
         const imgs = (it.imageUrl || "").split(",").map(s => s.trim()).filter(Boolean);
         const rawM = (it.videoUrl || "").split(",").map(s => s.trim()).filter(Boolean);
         const hasBgm = rawM.some(u => u.toLowerCase().includes("#bgm"));
-        const vids = rawM.filter(u => !u.toLowerCase().includes("#bgm"));
+        const hasLive = rawM.some(u => u.toLowerCase().includes("#live"));
+        const vids = rawM.filter(u => !u.toLowerCase().includes("#bgm") && !u.toLowerCase().includes("#live"));
         const st = String(it.status || "待下载");
         const isFail = st.includes("失败");
         const isUrg = isUrgItem(it);
@@ -916,7 +919,7 @@
           : isUrg
             ? `<span class="status-urgent">⚡ 加急中</span>`
             : isArchived(it)
-              ? `<span class="status-ok">${vids.length ? "🎬 视频已归档" : `🖼️ ${imgs.length || 1}图${hasBgm ? "·🎵BGM" : "已归档"}`}</span>`
+              ? `<span class="status-ok">${vids.length ? "🎬 视频已归档" : `🖼️ ${imgs.length || 1}图${hasLive ? "·✨实况" : ""}${hasBgm ? "·🎵BGM" : (!hasLive ? "已归档" : "")}`}</span>`
               : (activeTab === "queue" && idx === 0 ? `<span class="status-urgent">⏭ 下一个</span>` : `<span>待下载</span>`);
 
         let displayTime = String(it.timestamp || "").slice(5, 16);
@@ -1047,7 +1050,7 @@
       if (!currentSpot) return;
       haptic("medium");
       const rawM = (currentSpot.videoUrl || "").split(",").map(s => s.trim()).filter(Boolean);
-      const vids = rawM.filter(u => !u.toLowerCase().includes("#bgm"));
+      const vids = rawM.filter(u => !u.toLowerCase().includes("#bgm") && !u.toLowerCase().includes("#live"));
       const bgms = rawM.filter(u => u.toLowerCase().includes("#bgm"));
       const target = vids[currentVideoIdx] || vids[0] || bgms[0] || currentSpot.url;
       if (!target) return showToast("该记录没有可用链接");
@@ -1064,7 +1067,7 @@
       if (!currentSpot) return;
       haptic("medium");
       const rawM = (currentSpot.videoUrl || "").split(",").map(s => s.trim()).filter(Boolean);
-      const vids = rawM.filter(u => !u.toLowerCase().includes("#bgm"));
+      const vids = rawM.filter(u => !u.toLowerCase().includes("#bgm") && !u.toLowerCase().includes("#live"));
       // If already archived with video -> send straight to Telegram chat for native playback!
       if (vids.length > 0) {
         bumpSpotPlayCount();

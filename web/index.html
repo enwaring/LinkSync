@@ -715,6 +715,7 @@
 
         const imgBadge = imgs.length > 1 ? `<span class="badge img-count">${imgs.length} 图</span>` : "";
         const bgmBadge = (item.videoUrl || "").includes("#bgm") ? `<span class="badge" style="background:rgba(139,92,246,0.88);color:#fff;">🎵 BGM</span>` : "";
+        const liveBadge = (item.videoUrl || "").includes("#live") ? `<span class="badge" style="background:rgba(14,165,233,0.85);color:#fff;">✨ 实况</span>` : "";
         const typeBadge = item.status === "图文存档" ? `<span class="badge">图文</span>` : "";
         const urgentBadge = item.status === "加急下载" ? `<span class="badge" style="background:#d97706;color:#fff;">⚡ 加急中</span>` : "";
         const dlBadge = isDownloaded(item) ? `<span class="badge downloaded">${item.status === "已归档" ? "已归档" : "已下载"}</span>` : "";
@@ -732,6 +733,7 @@
               ${favBadge}
               ${typeBadge}
               ${imgBadge}
+              ${liveBadge}
               ${bgmBadge}
               ${playBadge}
             </div>
@@ -759,8 +761,12 @@
         .filter(u => u.toLowerCase().includes("#bgm"))
         .map(u => extractDriveFileId(u))
         .filter(Boolean);
+      const driveLiveIds = rawMediaUrls
+        .filter(u => u.toLowerCase().includes("#live"))
+        .map(u => extractDriveFileId(u))
+        .filter(Boolean);
       const driveVideoIds = rawMediaUrls
-        .filter(u => !u.toLowerCase().includes("#bgm"))
+        .filter(u => !u.toLowerCase().includes("#bgm") && !u.toLowerCase().includes("#live"))
         .map(u => extractDriveFileId(u))
         .filter(Boolean);
       const driveVideoId = driveVideoIds[0] || "";
@@ -869,6 +875,13 @@
           ph.className = "cover-placeholder";
           ph.textContent = "暂无上传图片（可直接 Ctrl+V 粘贴截图或点击下方上传）";
           mediaEl.appendChild(ph);
+        }
+
+        if (driveLiveIds.length > 0) {
+          const liveNote = document.createElement("div");
+          liveNote.style.cssText = "width:100%;margin-top:6px;padding:7px 10px;border-radius:10px;background:rgba(14,165,233,0.12);border:1px solid rgba(14,165,233,0.3);display:flex;justify-content:space-between;align-items:center;font-size:12px;color:#bae6fd;";
+          liveNote.innerHTML = `<span>✨ 含 ${driveLiveIds.length} 张实况图（已归档存云盘）</span><a href="https://drive.google.com/file/d/${driveLiveIds[0]}/view" target="_blank" rel="noopener" style="color:#7dd3fc;text-decoration:none;">去云盘看 ↗</a>`;
+          mediaEl.appendChild(liveNote);
         }
 
         if (driveBgmId) {
