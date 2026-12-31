@@ -739,7 +739,9 @@
       }
 
       const imgs = (currentSpot.imageUrl || "").split(",").map(s => s.trim()).filter(Boolean);
-      const vids = (currentSpot.videoUrl || "").split(",").map(s => s.trim()).filter(Boolean);
+      const rawMedia = (currentSpot.videoUrl || "").split(",").map(s => s.trim()).filter(Boolean);
+      const bgmUrls = rawMedia.filter(u => u.toLowerCase().includes("#bgm"));
+      const vids = rawMedia.filter(u => !u.toLowerCase().includes("#bgm"));
       const driveVidIds = vids.map(extractDriveId).filter(Boolean);
       if (currentImgIdx >= imgs.length) currentImgIdx = 0;
       if (currentVideoIdx >= driveVidIds.length) currentVideoIdx = 0;
@@ -806,6 +808,11 @@
         urgentBtn.textContent = "📥 发到聊天里播";
         urgentBtn.disabled = false;
         urgentBtn.style.opacity = "1";
+      } else if (bgmUrls.length > 0) {
+        openBtn.textContent = "🎵 打开配乐 BGM";
+        urgentBtn.textContent = "✅ 图文+BGM已归档";
+        urgentBtn.disabled = true;
+        urgentBtn.style.opacity = "0.65";
       } else {
         openBtn.textContent = "🔗 打开原链接";
         if (isArchived(currentSpot)) {
@@ -898,7 +905,9 @@
       box.innerHTML = "";
       slice.forEach((it, idx) => {
         const imgs = (it.imageUrl || "").split(",").map(s => s.trim()).filter(Boolean);
-        const vids = (it.videoUrl || "").split(",").map(s => s.trim()).filter(Boolean);
+        const rawM = (it.videoUrl || "").split(",").map(s => s.trim()).filter(Boolean);
+        const hasBgm = rawM.some(u => u.toLowerCase().includes("#bgm"));
+        const vids = rawM.filter(u => !u.toLowerCase().includes("#bgm"));
         const st = String(it.status || "待下载");
         const isFail = st.includes("失败");
         const isUrg = isUrgItem(it);
@@ -907,7 +916,7 @@
           : isUrg
             ? `<span class="status-urgent">⚡ 加急中</span>`
             : isArchived(it)
-              ? `<span class="status-ok">${vids.length ? "🎬 视频已归档" : `🖼️ ${imgs.length || 1}图已归档`}</span>`
+              ? `<span class="status-ok">${vids.length ? "🎬 视频已归档" : `🖼️ ${imgs.length || 1}图${hasBgm ? "·🎵BGM" : "已归档"}`}</span>`
               : (activeTab === "queue" && idx === 0 ? `<span class="status-urgent">⏭ 下一个</span>` : `<span>待下载</span>`);
 
         let displayTime = String(it.timestamp || "").slice(5, 16);
@@ -1037,8 +1046,10 @@
     document.getElementById("spotOpenBtn").onclick = () => {
       if (!currentSpot) return;
       haptic("medium");
-      const vids = (currentSpot.videoUrl || "").split(",").map(s => s.trim()).filter(Boolean);
-      const target = vids[currentVideoIdx] || vids[0] || currentSpot.url;
+      const rawM = (currentSpot.videoUrl || "").split(",").map(s => s.trim()).filter(Boolean);
+      const vids = rawM.filter(u => !u.toLowerCase().includes("#bgm"));
+      const bgms = rawM.filter(u => u.toLowerCase().includes("#bgm"));
+      const target = vids[currentVideoIdx] || vids[0] || bgms[0] || currentSpot.url;
       if (!target) return showToast("该记录没有可用链接");
       bumpSpotPlayCount();
       renderSpotlight();
@@ -1052,7 +1063,8 @@
     document.getElementById("spotUrgentBtn").onclick = async () => {
       if (!currentSpot) return;
       haptic("medium");
-      const vids = (currentSpot.videoUrl || "").split(",").map(s => s.trim()).filter(Boolean);
+      const rawM = (currentSpot.videoUrl || "").split(",").map(s => s.trim()).filter(Boolean);
+      const vids = rawM.filter(u => !u.toLowerCase().includes("#bgm"));
       // If already archived with video -> send straight to Telegram chat for native playback!
       if (vids.length > 0) {
         bumpSpotPlayCount();
