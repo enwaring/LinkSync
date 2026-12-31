@@ -22,13 +22,15 @@ function getSheet() {
 }
 
 function ensureExtendedHeaders(sheet) {
-  if (sheet.getMaxColumns() < 19) {
-    sheet.insertColumnsAfter(sheet.getMaxColumns(), 19 - sheet.getMaxColumns());
+  if (sheet.getMaxColumns() < 20) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), 20 - sheet.getMaxColumns());
   }
   const h18 = String(sheet.getRange(1, 18).getValue() || "").trim();
   const h19 = String(sheet.getRange(1, 19).getValue() || "").trim();
+  const h20 = String(sheet.getRange(1, 20).getValue() || "").trim();
   if (!h18) sheet.getRange(1, 18).setValue("播放次数");
   if (!h19) sheet.getRange(1, 19).setValue("最近观看");
+  if (!h20) sheet.getRange(1, 20).setValue("归档时间");
 }
 
 function getOrCreateFolder(name) {
@@ -94,7 +96,7 @@ function handlePullAll() {
   if (lastRow <= 1) return jsonResponse({ ok: true, items: [] });
 
   const tz = sheet.getParent().getSpreadsheetTimeZone() || "GMT-03:00";
-  const cols = Math.min(Math.max(sheet.getLastColumn(), 17), 19);
+  const cols = Math.min(Math.max(sheet.getLastColumn(), 17), 20);
   const values = sheet.getRange(2, 1, lastRow - 1, cols).getValues();
   const items = values.map(r => {
     let ts = r[1];
@@ -108,6 +110,12 @@ function handlePullAll() {
       lastViewed = Utilities.formatDate(lastViewed, tz, "yyyy-MM-dd HH:mm:ss");
     } else {
       lastViewed = String(lastViewed || "");
+    }
+    let archivedAt = cols >= 20 ? r[19] : "";
+    if (archivedAt instanceof Date) {
+      archivedAt = Utilities.formatDate(archivedAt, tz, "yyyy-MM-dd HH:mm:ss");
+    } else {
+      archivedAt = String(archivedAt || "");
     }
     const playCount = cols >= 18 ? (parseInt(r[17], 10) || 0) : 0;
     return {
@@ -129,7 +137,8 @@ function handlePullAll() {
       isFavorite: String(r[15] || ""),
       videoUrl: String(r[16] || ""),
       playCount: playCount,
-      lastViewedAt: lastViewed
+      lastViewedAt: lastViewed,
+      archivedAt: archivedAt
     };
   }).filter(it => it.id || it.url);
 
@@ -181,7 +190,8 @@ function handleAppend(body) {
     body.isFavorite ? "true" : "",
     body.videoUrl || "",
     parseInt(body.playCount, 10) || 0,
-    body.lastViewedAt || ""
+    body.lastViewedAt || "",
+    body.archivedAt || ""
   ];
   sheet.appendRow(row);
   return jsonResponse({ ok: true, duplicate: false, id: row[0] });
@@ -203,7 +213,15 @@ function handleUpdate(body) {
   }
   if (targetRow === -1) return jsonResponse({ ok: false, error: "未找到 ID: " + body.id });
 
-  const current = sheet.getRange(targetRow, 1, 1, 19).getValues()[0];
+  const tz = sheet.getParent().getSpreadsheetTimeZone() || "GMT-03:00";
+  const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+  const current = sheet.getRange(targetRow, 1, 1, 20).getValues()[0];
+  const nextStatus = body.status !== undefined ? body.status : current[13];
+  let nextArchivedAt = body.archivedAt !== undefined ? body.archivedAt : current[19];
+  if (body.archivedAt === undefined && body.status !== undefined &&
+      (nextStatus === "已归档" || nextStatus === "归档失败" || nextStatus === "加急下载")) {
+    nextArchivedAt = nowStr;
+  }
   const updated = [
     current[0],
     current[1], // 保留原收集时间，确保排序一致
@@ -218,14 +236,15 @@ function handleUpdate(body) {
     body.bio !== undefined ? body.bio : current[10],
     body.tags !== undefined ? body.tags : current[11],
     body.note !== undefined ? body.note : current[12],
-    body.status !== undefined ? body.status : current[13],
+    nextStatus,
     body.imageUrl !== undefined ? body.imageUrl : current[14],
     body.isFavorite !== undefined ? (body.isFavorite ? "true" : "") : current[15],
     body.videoUrl !== undefined ? body.videoUrl : current[16],
     body.playCount !== undefined ? (parseInt(body.playCount, 10) || 0) : (parseInt(current[17], 10) || 0),
-    body.lastViewedAt !== undefined ? body.lastViewedAt : current[18]
+    body.lastViewedAt !== undefined ? body.lastViewedAt : current[18],
+    nextArchivedAt
   ];
-  sheet.getRange(targetRow, 1, 1, 19).setValues([updated]);
+  sheet.getRange(targetRow, 1, 1, 20).setValues([updated]);
   return jsonResponse({ ok: true, id: current[0] });
 }
 
@@ -345,12 +364,16 @@ function handleScanVideos() {
       }
     }
 
+    const tz = sheet.getParent().getSpreadsheetTimeZone() || "GMT-03:00";
+    const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+    ensureExtendedHeaders(sheet);
     Object.keys(matchedMap).forEach(k => {
       const i = Number(k);
       const joined = matchedMap[i].join(",");
       if (String(rows[i][16] || "") !== joined || String(rows[i][13] || "") !== "已归档") {
         sheet.getRange(i + 2, 17).setValue(joined); // Q 列：云端视频（逗号分隔多视频）
         sheet.getRange(i + 2, 14).setValue("已归档"); // N 列：状态
+        sheet.getRange(i + 2, 20).setValue(nowStr); // T 列：归档时间
         matched += matchedMap[i].length;
       }
     });

@@ -847,7 +847,12 @@
 
       let list = [...pool];
       if (activeTab === "archived") {
-        list = [...archivedPool].sort((a, b) => String(b.timestamp || "").localeCompare(String(a.timestamp || "")));
+        list = [...archivedPool].sort((a, b) => {
+          const ta = String(a.archivedAt || "");
+          const tb = String(b.archivedAt || "");
+          if (ta !== tb) return tb.localeCompare(ta);
+          return String(b.timestamp || "").localeCompare(String(a.timestamp || ""));
+        });
       } else if (activeTab === "failed") {
         const rank = (it) => {
           const st = String(it.status || "");
@@ -858,7 +863,9 @@
         list = [...failedOrPendingPool].sort((a, b) => {
           const ra = rank(a), rb = rank(b);
           if (ra !== rb) return ra - rb;
-          return String(b.timestamp || "").localeCompare(String(a.timestamp || ""));
+          const ta = String(a.archivedAt || a.timestamp || "");
+          const tb = String(b.archivedAt || b.timestamp || "");
+          return tb.localeCompare(ta);
         });
       } else if (activeTab === "top") {
         list.sort((a, b) => (Number(b.playCount) || 0) - (Number(a.playCount) || 0));
@@ -888,6 +895,17 @@
               ? `<span class="status-ok">${vids.length ? "🎬 视频已归档" : `🖼️ ${imgs.length || 1}图已归档`}</span>`
               : `<span>待下载</span>`;
 
+        let displayTime = String(it.timestamp || "").slice(5, 16);
+        if (activeTab === "archived") {
+          displayTime = it.archivedAt ? `下载 ${String(it.archivedAt).slice(5, 16)}` : `收藏 ${displayTime}`;
+        } else if (activeTab === "failed") {
+          if (isFail) {
+            displayTime = it.archivedAt ? `失败 ${String(it.archivedAt).slice(5, 16)}` : `收藏 ${displayTime}`;
+          } else if (isUrg) {
+            displayTime = it.archivedAt ? `加急 ${String(it.archivedAt).slice(5, 16)}` : `收藏 ${displayTime}`;
+          }
+        }
+
         const row = document.createElement("div");
         row.className = "list-item";
         row.onclick = () => {
@@ -911,7 +929,7 @@
             <div class="list-sub">
               <span>${esc(it.platform || "其他")}</span>
               ${statusHtml}
-              <span>${esc(String(it.timestamp || "").slice(5, 16))}</span>
+              <span>${esc(displayTime)}</span>
               ${isFav(it) ? `<span style="color:#fcd34d;">★</span>` : ""}
             </div>
           </div>
