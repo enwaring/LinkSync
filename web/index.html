@@ -391,7 +391,7 @@
       <div class="brand">
         <div class="brand-dot"></div>
         <span>LinkSync 视觉看板</span>
-        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.15</span>
+        <span style="font-size:11px;font-weight:600;color:var(--muted);background:var(--surface-2);border:1px solid var(--border);padding:2px 7px;border-radius:999px;">v1.16</span>
       </div>
       <div class="controls">
         <input id="searchInput" class="search-input" type="search" name="linksync_search" autocomplete="new-password" readonly onfocus="this.removeAttribute('readonly')" placeholder="搜索标题、博主、标签、备注..." />
@@ -416,6 +416,7 @@
       <button id="onlyFavBtn">★ 收藏夹</button>
       <button id="onlyDownloadedBtn">已下载</button>
       <button id="onlyPendingBtn">待下载</button>
+      <button id="sortMostPlayedBtn">🔥 按常看排序</button>
     </div>
     <div class="stats" id="statsText">未加载数据</div>
   </div>
@@ -509,6 +510,7 @@
     let onlyWithImages = false;
     let onlyFavorite = false;
     let statusFilter = "ALL"; // ALL | DOWNLOADED | PENDING
+    let sortByPlayCount = false;
     let toastTimer = null;
 
     const apiUrlInput = document.getElementById("apiUrlInput");
@@ -651,7 +653,7 @@
 
     function getFilteredItems() {
       const q = searchInput.value.trim().toLowerCase();
-      return allItems.filter(item => {
+      const filtered = allItems.filter(item => {
         if (currentPlatform !== "ALL" && item.platform !== currentPlatform) return false;
         const imgs = (item.imageUrl || "").split(",").map(s => s.trim()).filter(Boolean);
         if (onlyWithImages && imgs.length === 0) return false;
@@ -662,6 +664,30 @@
         return [item.id, item.title, item.author, item.tags, item.note, item.platform, item.url]
           .some(v => (v || "").toLowerCase().includes(q));
       });
+      if (sortByPlayCount) {
+        filtered.sort((a, b) => (Number(b.playCount) || 0) - (Number(a.playCount) || 0));
+      }
+      return filtered;
+    }
+
+    async function recordPlayCount(item) {
+      if (!item || !item.id) return;
+      const nowStr = new Date().toISOString().replace("T", " ").slice(0, 19);
+      item.playCount = (Number(item.playCount) || 0) + 1;
+      item.lastViewedAt = nowStr;
+      try {
+        const res = await fetch(getApiUrl(), {
+          method: "POST",
+          body: JSON.stringify({ action: "recordPlay", token: getToken(), id: item.id })
+        });
+        const data = await res.json();
+        if (data && data.ok) {
+          if (typeof data.playCount === "number") item.playCount = data.playCount;
+          if (data.lastViewedAt) item.lastViewedAt = data.lastViewedAt;
+        }
+      } catch {
+        // Silent fallback if older Apps Script is deployed
+      }
     }
 
     function render() {
@@ -687,18 +713,23 @@
 
         const imgBadge = imgs.length > 1 ? `<span class="badge img-count">${imgs.length} 图</span>` : "";
         const typeBadge = item.status === "图文存档" ? `<span class="badge">图文</span>` : "";
+        const urgentBadge = item.status === "加急下载" ? `<span class="badge" style="background:#d97706;color:#fff;">⚡ 加急中</span>` : "";
         const dlBadge = isDownloaded(item) ? `<span class="badge downloaded">${item.status === "已归档" ? "已归档" : "已下载"}</span>` : "";
         const favBadge = isFav(item) ? `<span class="badge fav">★</span>` : "";
+        const playNum = Number(item.playCount) || 0;
+        const playBadge = playNum > 0 ? `<span class="badge" style="background:rgba(15,23,42,0.82);color:#93c5fd;">▶ ${playNum}</span>` : "";
 
         card.innerHTML = `
           <div class="cover">
             ${coverHtml}
             <div class="badge-row">
               <span class="badge">${escapeHtml(item.platform || "其他")}</span>
+              ${urgentBadge}
               ${dlBadge}
               ${favBadge}
               ${typeBadge}
               ${imgBadge}
+              ${playBadge}
             </div>
           </div>
           <div class="card-body">
@@ -910,7 +941,21 @@
         };
       }
 
+      let playRecordedInModal = false;
+      function markPlayedOnce() {
+        if (playRecordedInModal) return;
+        playRecordedInModal = true;
+        recordPlayCount(item).then(() => {
+          const playSpan = document.getElementById("modalPlayStats");
+          if (playSpan) {
+            playSpan.textContent = `${item.playCount || 0} 次` + (item.lastViewedAt ? `（最近：${item.lastViewedAt.slice(0, 16)}）` : "");
+          }
+          render();
+        });
+      }
+
       function renderVideo() {
+        markPlayedOnce();
         mediaEl.innerHTML = "";
         const sw = document.createElement("div");
         sw.className = "media-switch";
@@ -943,6 +988,9 @@
 
       window._activeModalUpload = uploadImageFile;
       renderImages();
+      if (!driveVideoId && currentImgs.length > 0) {
+        markPlayedOnce();
+      }
 
       const favState = isFav(item);
       infoEl.innerHTML = `
@@ -963,6 +1011,7 @@
             <label>状态</label>
             <select id="fStatus">
               <option value="待下载">待下载</option>
+              <option value="加急下载">加急下载</option>
               <option value="已下载">已下载</option>
               <option value="图文存档">图文存档</option>
               <option value="已归档">已归档</option>
@@ -1001,9 +1050,10 @@
             <textarea id="fNote" placeholder="记录看点、分类、下载说明等...">${escapeHtml(item.note || "")}</textarea>
           </div>
         </div>
-        <div class="info-item"><strong>ID：</strong>${escapeHtml(item.id || "-")} · <strong>收集时间：</strong>${escapeHtml(item.timestamp || "-")}</div>
+        <div class="info-item"><strong>ID：</strong>${escapeHtml(item.id || "-")} · <strong>收集时间：</strong>${escapeHtml(item.timestamp || "-")} · <strong>查看：</strong><span id="modalPlayStats">${Number(item.playCount) || 0} 次${item.lastViewedAt ? "（最近：" + escapeHtml(String(item.lastViewedAt).slice(0, 16)) + "）" : ""}</span></div>
         <div class="modal-actions">
           <button id="saveItemBtn" class="success">保存修改</button>
+          ${(!driveVideoId && item.status !== "已归档") ? `<button id="urgentDownloadBtn" style="background:#d97706;border-color:#b45309;color:#fff;">${item.status === "加急下载" ? "⚡ 已加入加急队列" : "⚡ 立即下载"}</button>` : ""}
           <a href="${escapeHtml(item.url)}" target="_blank" rel="noopener">打开原链接</a>
           <button id="copyUrlBtn">复制原链接</button>
           <button id="downloadParseBtn" class="primary">去水印下载</button>
@@ -1054,6 +1104,38 @@
           favBtn.disabled = false;
         }
       };
+
+      const urgentBtn = document.getElementById("urgentDownloadBtn");
+      if (urgentBtn) {
+        urgentBtn.onclick = async () => {
+          urgentBtn.disabled = true;
+          urgentBtn.textContent = "提交加急中...";
+          try {
+            let res = await fetch(getApiUrl(), {
+              method: "POST",
+              body: JSON.stringify({ action: "urgentDownload", token: getToken(), id: item.id })
+            });
+            let data = await res.json();
+            if (!data.ok && String(data.error || "").includes("未知 action")) {
+              res = await fetch(getApiUrl(), {
+                method: "POST",
+                body: JSON.stringify({ action: "update", token: getToken(), id: item.id, status: "加急下载" })
+              });
+              data = await res.json();
+            }
+            if (!data.ok) throw new Error(data.error || "设置加急失败");
+            item.status = "加急下载";
+            statusSel.value = "加急下载";
+            urgentBtn.textContent = "⚡ 已加入加急队列";
+            render();
+            showToast("已设为加急下载，服务器将在 1 分钟内优先拉取！");
+          } catch (err) {
+            urgentBtn.disabled = false;
+            urgentBtn.textContent = "⚡ 立即下载";
+            showToast("设置加急失败：" + err.message);
+          }
+        };
+      }
 
       document.getElementById("copyUrlBtn").onclick = () => copyText(item.url, "原链接");
       document.getElementById("downloadParseBtn").onclick = async () => {
@@ -1242,7 +1324,11 @@
         const data = await res.json();
         if (!data.ok) throw new Error(data.error || "创建失败");
         closeAddModal();
-        showToast("已新建记录并同步到云端！");
+        if (data.duplicate) {
+          showToast(`该链接已在收藏夹中（${data.existingTitle || data.id}），已跳过重复添加`);
+        } else {
+          showToast("已新建记录并同步到云端！");
+        }
         await fetchData();
       } catch (err) {
         showToast("创建失败：" + err.message);
@@ -1285,6 +1371,12 @@
         statusFilter = statusFilter === "PENDING" ? "ALL" : "PENDING";
         document.getElementById("onlyPendingBtn").classList.toggle("active", statusFilter === "PENDING");
         document.getElementById("onlyDownloadedBtn").classList.remove("active");
+        render();
+        return;
+      }
+      if (e.target.id === "sortMostPlayedBtn") {
+        sortByPlayCount = !sortByPlayCount;
+        e.target.classList.toggle("active", sortByPlayCount);
         render();
         return;
       }

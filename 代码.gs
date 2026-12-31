@@ -1,11 +1,12 @@
-// LinkSync Google Apps Script 后端（支持 1~17 列 + 自动扫描关联云端视频）
+// LinkSync Google Apps Script 后端（支持 1~19 列 + 播放次数统计 + URL 去重 + 加急下载 + 自动扫描关联云端视频）
 // 使用前请检查 CONFIG 中的 SHEET_NAME、TOKEN、IMAGE_FOLDER_NAME、VIDEO_FOLDER_NAME
 
 const CONFIG = {
   SHEET_NAME: "链接队列",
   TOKEN: "REPLACE_WITH_YOUR_NEW_TOKEN", // ← 改成你自己的新 Token（不要提交到公开仓库）
   IMAGE_FOLDER_NAME: "LinkSync_Images",
-  VIDEO_FOLDER_NAME: "SUBIR"
+  VIDEO_FOLDER_NAME: "LinkSync_Videos",
+  PHOTO_FOLDER_NAME: "LinkSync_Photos"
 };
 
 function jsonResponse(obj) {
@@ -20,18 +21,46 @@ function getSheet() {
   return sheet;
 }
 
+function ensureExtendedHeaders(sheet) {
+  if (sheet.getMaxColumns() < 19) {
+    sheet.insertColumnsAfter(sheet.getMaxColumns(), 19 - sheet.getMaxColumns());
+  }
+  const h18 = String(sheet.getRange(1, 18).getValue() || "").trim();
+  const h19 = String(sheet.getRange(1, 19).getValue() || "").trim();
+  if (!h18) sheet.getRange(1, 18).setValue("播放次数");
+  if (!h19) sheet.getRange(1, 19).setValue("最近观看");
+}
+
 function getOrCreateFolder(name) {
   const iter = DriveApp.getFoldersByName(name);
   if (iter.hasNext()) return iter.next();
   return DriveApp.createFolder(name);
 }
 
+function getOrCreateSubFolder(parentFolder, subName) {
+  const iter = parentFolder.getFoldersByName(subName);
+  if (iter.hasNext()) return iter.next();
+  return parentFolder.createFolder(subName);
+}
+
+function normalizeUrlForDedup(raw) {
+  const m = String(raw || "").match(/https?:\/\/[^\s<>'"，。；）)]+/i);
+  if (!m) return "";
+  let u = m[0].trim().replace(/[.,;:!?，。；：！？]+$/, "");
+  const yt = u.match(/(?:youtube\.com\/watch\?[^#]*v=|youtu\.be\/)([a-zA-Z0-9_-]{11})/i);
+  if (yt) return "https://www.youtube.com/watch?v=" + yt[1];
+  const noQuery = u.split("?")[0].split("#")[0].replace(/\/+$/, "");
+  return noQuery.toLowerCase();
+}
+
 // 第一次新增 Drive 权限时可手动运行一次此函数完成授权
 function testDrive() {
   const imgFolder = getOrCreateFolder(CONFIG.IMAGE_FOLDER_NAME);
   const vidFolder = getOrCreateFolder(CONFIG.VIDEO_FOLDER_NAME);
+  const photoFolder = getOrCreateFolder(CONFIG.PHOTO_FOLDER_NAME);
   Logger.log("图片文件夹: " + imgFolder.getUrl());
   Logger.log("视频文件夹: " + vidFolder.getUrl());
+  Logger.log("图文文件夹: " + photoFolder.getUrl());
 }
 
 function doPost(e) {
@@ -50,6 +79,8 @@ function doPost(e) {
     if (action === "uploadImage") return handleUploadImage(body);
     if (action === "deleteImage") return handleDeleteImage(body);
     if (action === "scanVideos") return handleScanVideos();
+    if (action === "recordPlay") return handleRecordPlay(body);
+    if (action === "urgentDownload") return handleUrgentDownload(body);
 
     return jsonResponse({ ok: false, error: "未知 action: " + action });
   } catch (err) {
@@ -63,7 +94,8 @@ function handlePullAll() {
   if (lastRow <= 1) return jsonResponse({ ok: true, items: [] });
 
   const tz = sheet.getParent().getSpreadsheetTimeZone() || "GMT-03:00";
-  const values = sheet.getRange(2, 1, lastRow - 1, 17).getValues();
+  const cols = Math.min(Math.max(sheet.getLastColumn(), 17), 19);
+  const values = sheet.getRange(2, 1, lastRow - 1, cols).getValues();
   const items = values.map(r => {
     let ts = r[1];
     if (ts instanceof Date) {
@@ -71,6 +103,13 @@ function handlePullAll() {
     } else {
       ts = String(ts || "");
     }
+    let lastViewed = cols >= 19 ? r[18] : "";
+    if (lastViewed instanceof Date) {
+      lastViewed = Utilities.formatDate(lastViewed, tz, "yyyy-MM-dd HH:mm:ss");
+    } else {
+      lastViewed = String(lastViewed || "");
+    }
+    const playCount = cols >= 18 ? (parseInt(r[17], 10) || 0) : 0;
     return {
       id: String(r[0] || ""),
       timestamp: ts,
@@ -88,7 +127,9 @@ function handlePullAll() {
       status: String(r[13] || ""),
       imageUrl: String(r[14] || ""),
       isFavorite: String(r[15] || ""),
-      videoUrl: String(r[16] || "")
+      videoUrl: String(r[16] || ""),
+      playCount: playCount,
+      lastViewedAt: lastViewed
     };
   }).filter(it => it.id || it.url);
 
@@ -97,9 +138,33 @@ function handlePullAll() {
 
 function handleAppend(body) {
   const sheet = getSheet();
+  ensureExtendedHeaders(sheet);
+
+  // Layer-1 URL 去重检测（除非显式传 allowDuplicate: true）
+  const normNew = normalizeUrlForDedup(body.url || "");
+  if (normNew && !body.allowDuplicate) {
+    const lastRow = sheet.getLastRow();
+    if (lastRow > 1) {
+      const existing = sheet.getRange(2, 1, lastRow - 1, 5).getValues();
+      for (let i = 0; i < existing.length; i++) {
+        const normOld = normalizeUrlForDedup(existing[i][3]);
+        if (normOld && normOld === normNew) {
+          return jsonResponse({
+            ok: true,
+            duplicate: true,
+            id: String(existing[i][0] || ""),
+            existingTitle: String(existing[i][4] || "")
+          });
+        }
+      }
+    }
+  }
+
+  const tz = sheet.getParent().getSpreadsheetTimeZone() || "GMT-03:00";
+  const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
   const row = [
     body.id || Utilities.getUuid(),
-    body.timestamp || new Date().toISOString().replace("T", " ").slice(0, 19),
+    body.timestamp || nowStr,
     body.platform || "",
     body.url || "",
     body.title || "",
@@ -114,14 +179,17 @@ function handleAppend(body) {
     body.status || "待下载",
     body.imageUrl || "",
     body.isFavorite ? "true" : "",
-    body.videoUrl || ""
+    body.videoUrl || "",
+    parseInt(body.playCount, 10) || 0,
+    body.lastViewedAt || ""
   ];
   sheet.appendRow(row);
-  return jsonResponse({ ok: true, id: row[0] });
+  return jsonResponse({ ok: true, duplicate: false, id: row[0] });
 }
 
 function handleUpdate(body) {
   const sheet = getSheet();
+  ensureExtendedHeaders(sheet);
   const lastRow = sheet.getLastRow();
   if (lastRow <= 1) return jsonResponse({ ok: false, error: "表格为空" });
 
@@ -135,7 +203,7 @@ function handleUpdate(body) {
   }
   if (targetRow === -1) return jsonResponse({ ok: false, error: "未找到 ID: " + body.id });
 
-  const current = sheet.getRange(targetRow, 1, 1, 17).getValues()[0];
+  const current = sheet.getRange(targetRow, 1, 1, 19).getValues()[0];
   const updated = [
     current[0],
     current[1], // 保留原收集时间，确保排序一致
@@ -153,10 +221,41 @@ function handleUpdate(body) {
     body.status !== undefined ? body.status : current[13],
     body.imageUrl !== undefined ? body.imageUrl : current[14],
     body.isFavorite !== undefined ? (body.isFavorite ? "true" : "") : current[15],
-    body.videoUrl !== undefined ? body.videoUrl : current[16]
+    body.videoUrl !== undefined ? body.videoUrl : current[16],
+    body.playCount !== undefined ? (parseInt(body.playCount, 10) || 0) : (parseInt(current[17], 10) || 0),
+    body.lastViewedAt !== undefined ? body.lastViewedAt : current[18]
   ];
-  sheet.getRange(targetRow, 1, 1, 17).setValues([updated]);
+  sheet.getRange(targetRow, 1, 1, 19).setValues([updated]);
   return jsonResponse({ ok: true, id: current[0] });
+}
+
+function handleRecordPlay(body) {
+  const sheet = getSheet();
+  ensureExtendedHeaders(sheet);
+  const lastRow = sheet.getLastRow();
+  if (lastRow <= 1) return jsonResponse({ ok: false, error: "表格为空" });
+
+  const ids = sheet.getRange(2, 1, lastRow - 1, 1).getValues();
+  let targetRow = -1;
+  for (let i = 0; i < ids.length; i++) {
+    if (String(ids[i][0]) === String(body.id)) {
+      targetRow = i + 2;
+      break;
+    }
+  }
+  if (targetRow === -1) return jsonResponse({ ok: false, error: "未找到 ID: " + body.id });
+
+  const tz = sheet.getParent().getSpreadsheetTimeZone() || "GMT-03:00";
+  const nowStr = Utilities.formatDate(new Date(), tz, "yyyy-MM-dd HH:mm:ss");
+  const curCount = parseInt(sheet.getRange(targetRow, 18).getValue(), 10) || 0;
+  const nextCount = curCount + 1;
+  sheet.getRange(targetRow, 18, 1, 2).setValues([[nextCount, nowStr]]);
+  return jsonResponse({ ok: true, id: body.id, playCount: nextCount, lastViewedAt: nowStr });
+}
+
+function handleUrgentDownload(body) {
+  body.status = "加急下载";
+  return handleUpdate(body);
 }
 
 function handleMarkDone(body) {
@@ -181,13 +280,18 @@ function handleDelete(body) {
 
 function handleUploadImage(body) {
   try {
-    const folder = getOrCreateFolder(CONFIG.IMAGE_FOLDER_NAME);
-    const bytes = Utilities.base64Decode(body.base64);
+    const baseFolderName = body.folderName || CONFIG.IMAGE_FOLDER_NAME;
+    let folder = getOrCreateFolder(baseFolderName);
+    if (body.subFolder) {
+      folder = getOrCreateSubFolder(folder, String(body.subFolder));
+    }
+    const rawB64 = body.imageBase64 || body.base64 || body.base64Data || "";
+    const bytes = Utilities.base64Decode(rawB64);
     const blob = Utilities.newBlob(bytes, body.mimeType || "image/jpeg", body.fileName || ("img_" + Date.now() + ".jpg"));
     const file = folder.createFile(blob);
     file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
     const url = "https://lh3.googleusercontent.com/d/" + file.getId();
-    return jsonResponse({ ok: true, url, fileId: file.getId() });
+    return jsonResponse({ ok: true, url: url, imageUrl: url, fileId: file.getId() });
   } catch (err) {
     return jsonResponse({ ok: false, error: "上传图片失败: " + err });
   }
@@ -195,7 +299,8 @@ function handleUploadImage(body) {
 
 function handleDeleteImage(body) {
   try {
-    const m = String(body.url || "").match(/\/d\/([a-zA-Z0-9_-]+)/);
+    const targetUrl = String(body.url || body.imageUrl || "");
+    const m = targetUrl.match(/\/d\/([a-zA-Z0-9_-]+)/);
     const fileId = body.fileId || (m ? m[1] : "");
     if (!fileId) return jsonResponse({ ok: false, error: "缺少 fileId" });
     DriveApp.getFileById(fileId).setTrashed(true);
@@ -205,7 +310,7 @@ function handleDeleteImage(body) {
   }
 }
 
-// 遍历云端视频文件夹，按文件名包含的记录 ID 自动匹配写入 Q 列，并更新状态为「已下载」
+// 遍历云端视频文件夹，按文件名包含的记录 ID 自动匹配写入 Q 列，并更新状态为「已归档」
 function handleScanVideos() {
   try {
     const folder = getOrCreateFolder(CONFIG.VIDEO_FOLDER_NAME);
@@ -229,7 +334,6 @@ function handleScanVideos() {
       for (let i = 0; i < rows.length; i++) {
         const id = String(rows[i][0] || "").trim();
         if (!id) continue;
-        // 支持完整 ID 或前 8 位短 ID 匹配，允许同一 ID 绑定多个视频
         const shortId = id.slice(0, 8);
         if (name.includes(id) || (shortId.length >= 8 && name.includes(shortId))) {
           if (!matchedMap[i]) matchedMap[i] = [];
