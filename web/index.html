@@ -409,6 +409,7 @@
       <button class="active" data-platform="ALL">全部</button>
       <button data-platform="抖音">抖音</button>
       <button data-platform="小红书">小红书</button>
+      <button data-platform="Instagram">Instagram</button>
       <button data-platform="哔哩哔哩">哔哩哔哩</button>
       <button data-platform="自有素材">自有素材</button>
       <button data-platform="其他">其他</button>
@@ -446,6 +447,7 @@
           <select id="newPlatform">
             <option value="小红书">小红书</option>
             <option value="抖音">抖音</option>
+            <option value="Instagram">Instagram</option>
             <option value="哔哩哔哩">哔哩哔哩</option>
             <option value="自有素材">自有素材</option>
             <option value="其他">其他</option>
@@ -1351,6 +1353,7 @@
         if (lowUrl.includes("xiaohongshu.com") || lowUrl.includes("xhslink.com") || lowUrl.includes("rednote.com")) chosenPlat = "小红书";
         else if (lowUrl.includes("douyin.com") || lowUrl.includes("iesdouyin.com")) chosenPlat = "抖音";
         else if (lowUrl.includes("bilibili.com") || lowUrl.includes("b23.tv")) chosenPlat = "哔哩哔哩";
+        else if (lowUrl.includes("instagram.com") || lowUrl.includes("instagr.am")) chosenPlat = "Instagram";
         else if (lowUrl.includes("youtube.com") || lowUrl.includes("youtu.be")) chosenPlat = "YouTube";
 
         const rawTitle = document.getElementById("newTitle").value.trim();
