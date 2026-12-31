@@ -988,9 +988,6 @@
 
       window._activeModalUpload = uploadImageFile;
       renderImages();
-      if (!driveVideoId && currentImgs.length > 0) {
-        markPlayedOnce();
-      }
 
       const favState = isFav(item);
       infoEl.innerHTML = `
@@ -1214,6 +1211,9 @@
       };
 
       document.getElementById("detailModal").classList.add("open");
+      if (currentImgs.length > 0 || driveVideoId) {
+        markPlayedOnce();
+      }
     }
 
     function closeDetail() {
