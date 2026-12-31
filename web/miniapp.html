@@ -562,7 +562,8 @@
   <div class="card">
     <div class="tabs" id="listTabs">
       <button class="tab-btn active" data-tab="archived" id="tabArchived">📥 后台已下</button>
-      <button class="tab-btn" data-tab="failed" id="tabFailed">⚠️ 失败/排队</button>
+      <button class="tab-btn" data-tab="failed" id="tabFailed">❌ 失败</button>
+      <button class="tab-btn" data-tab="queue" id="tabQueue">⏳ 排队</button>
       <button class="tab-btn" data-tab="recent">最近收藏</button>
       <button class="tab-btn" data-tab="top">🔥 最常看</button>
       <button class="tab-btn" data-tab="fav">★ 星标</button>
@@ -837,13 +838,21 @@
       const box = document.getElementById("compactList");
       const pool = getPool();
       const archivedPool = pool.filter(isArchived);
-      const failedOrPendingPool = pool.filter(it => !isArchived(it));
-      const failedOnlyCount = failedOrPendingPool.filter(it => (it.status || "").includes("失败")).length;
+      const failedPool = pool.filter(it => !isArchived(it) && String(it.status || "").includes("失败"));
+      const queuePool = pool.filter(it => !isArchived(it) && !String(it.status || "").includes("失败"));
 
       const tabArch = document.getElementById("tabArchived");
       const tabFail = document.getElementById("tabFailed");
+      const tabQueue = document.getElementById("tabQueue");
       if (tabArch) tabArch.textContent = `📥 后台已下 (${archivedPool.length})`;
-      if (tabFail) tabFail.textContent = failedOnlyCount > 0 ? `⚠️ 失败 ${failedOnlyCount} / 排队` : `⚠️ 失败/排队 (${failedOrPendingPool.length})`;
+      if (tabFail) tabFail.textContent = `❌ 失败 (${failedPool.length})`;
+      if (tabQueue) tabQueue.textContent = `⏳ 排队 (${queuePool.length})`;
+
+      const isUrgItem = (it) => {
+        if (String(it.status || "").trim() === "加急下载") return true;
+        const tags = String(it.tags || "").split(/[,，、\s#]+/);
+        return tags.some(t => t === "加急" || t === "急" || t === "urgent");
+      };
 
       let list = [...pool];
       if (activeTab === "archived") {
@@ -854,18 +863,23 @@
           return String(b.timestamp || "").localeCompare(String(a.timestamp || ""));
         });
       } else if (activeTab === "failed") {
-        const rank = (it) => {
-          const st = String(it.status || "");
-          if (st.includes("失败")) return 0;
-          if (st === "加急下载") return 1;
-          return 2;
-        };
-        list = [...failedOrPendingPool].sort((a, b) => {
-          const ra = rank(a), rb = rank(b);
-          if (ra !== rb) return ra - rb;
+        list = [...failedPool].sort((a, b) => {
           const ta = String(a.archivedAt || a.timestamp || "");
           const tb = String(b.archivedAt || b.timestamp || "");
           return tb.localeCompare(ta);
+        });
+      } else if (activeTab === "queue") {
+        // Mirror exact AWS archiver.py order: urgent first, then newest timestamp first (next-to-download at top!)
+        list = [...queuePool].sort((a, b) => {
+          const ua = isUrgItem(a) ? 0 : 1;
+          const ub = isUrgItem(b) ? 0 : 1;
+          if (ua !== ub) return ua - ub;
+          if (ua === 0) {
+            const ta = String(a.archivedAt || a.timestamp || "");
+            const tb = String(b.archivedAt || b.timestamp || "");
+            return tb.localeCompare(ta);
+          }
+          return String(b.timestamp || "").localeCompare(String(a.timestamp || ""));
         });
       } else if (activeTab === "top") {
         list.sort((a, b) => (Number(b.playCount) || 0) - (Number(a.playCount) || 0));
@@ -877,33 +891,32 @@
 
       const slice = list.slice(0, 20);
       if (!slice.length) {
-        box.innerHTML = `<div class="cover-fallback" style="padding:14px;">这个分类暂时还是空的</div>`;
+        const emptyHint = activeTab === "failed" ? "当前没有失败记录 🎉" : "这个分类暂时还是空的";
+        box.innerHTML = `<div class="cover-fallback" style="padding:14px;">${emptyHint}</div>`;
         return;
       }
       box.innerHTML = "";
-      slice.forEach(it => {
+      slice.forEach((it, idx) => {
         const imgs = (it.imageUrl || "").split(",").map(s => s.trim()).filter(Boolean);
         const vids = (it.videoUrl || "").split(",").map(s => s.trim()).filter(Boolean);
         const st = String(it.status || "待下载");
         const isFail = st.includes("失败");
-        const isUrg = st === "加急下载";
+        const isUrg = isUrgItem(it);
         const statusHtml = isFail
           ? `<span class="status-fail">❌ 归档失败</span>`
           : isUrg
             ? `<span class="status-urgent">⚡ 加急中</span>`
             : isArchived(it)
               ? `<span class="status-ok">${vids.length ? "🎬 视频已归档" : `🖼️ ${imgs.length || 1}图已归档`}</span>`
-              : `<span>待下载</span>`;
+              : (activeTab === "queue" && idx === 0 ? `<span class="status-urgent">⏭ 下一个</span>` : `<span>待下载</span>`);
 
         let displayTime = String(it.timestamp || "").slice(5, 16);
         if (activeTab === "archived") {
           displayTime = it.archivedAt ? `下载 ${String(it.archivedAt).slice(5, 16)}` : `收藏 ${displayTime}`;
         } else if (activeTab === "failed") {
-          if (isFail) {
-            displayTime = it.archivedAt ? `失败 ${String(it.archivedAt).slice(5, 16)}` : `收藏 ${displayTime}`;
-          } else if (isUrg) {
-            displayTime = it.archivedAt ? `加急 ${String(it.archivedAt).slice(5, 16)}` : `收藏 ${displayTime}`;
-          }
+          displayTime = it.archivedAt ? `失败 ${String(it.archivedAt).slice(5, 16)}` : `收藏 ${displayTime}`;
+        } else if (activeTab === "queue") {
+          displayTime = isUrg && it.archivedAt ? `加急 ${String(it.archivedAt).slice(5, 16)}` : `收藏 ${displayTime}`;
         }
 
         const row = document.createElement("div");
@@ -918,8 +931,9 @@
           document.getElementById("spotlightCard").scrollIntoView({ behavior: "smooth", block: "center" });
         };
 
-        const actionBtnHtml = (!isArchived(it) && activeTab === "failed")
-          ? `<button class="row-action-btn ${isFail ? "retry" : ""}" ${isUrg ? "disabled" : ""}>${isUrg ? "排队中" : (isFail ? "⚡ 重试" : "⚡ 立即下")}</button>`
+        const showRowBtn = !isArchived(it) && (activeTab === "failed" || activeTab === "queue");
+        const actionBtnHtml = showRowBtn
+          ? `<button class="row-action-btn ${isFail ? "retry" : ""}" ${st === "加急下载" ? "disabled" : ""}>${st === "加急下载" ? "加急中" : (isFail ? "⚡ 重试" : "⚡ 插队")}</button>`
           : "";
 
         row.innerHTML = `
@@ -937,7 +951,7 @@
         `;
 
         const btn = row.querySelector(".row-action-btn");
-        if (btn && !isUrg) {
+        if (btn && st !== "加急下载") {
           btn.onclick = async (e) => {
             e.stopPropagation();
             haptic("medium");
@@ -948,13 +962,14 @@
               const res = await apiCall({ action: "urgentDownload", id: it.id });
               if (!res.ok) throw new Error(res.error || "失败");
               it.status = "加急下载";
+              it.archivedAt = new Date().toISOString().replace("T", " ").slice(0, 19);
               renderStats();
               renderCompactList();
               if (currentSpot && currentSpot.id === it.id) renderSpotlight();
-              showToast("⚡ 已提交加急重试，服务器 1 分钟内拉取！");
+              showToast("⚡ 已提交加急插队，服务器 1 分钟内拉取！");
             } catch (err) {
               btn.disabled = false;
-              btn.textContent = isFail ? "⚡ 重试" : "⚡ 立即下";
+              btn.textContent = isFail ? "⚡ 重试" : "⚡ 插队";
               showToast("提交失败：" + err.message);
             }
           };
