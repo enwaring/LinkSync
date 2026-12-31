@@ -666,6 +666,8 @@
       });
       if (sortByPlayCount) {
         filtered.sort((a, b) => (Number(b.playCount) || 0) - (Number(a.playCount) || 0));
+      } else {
+        filtered.sort((a, b) => String(b.timestamp || "").localeCompare(String(a.timestamp || "")));
       }
       return filtered;
     }
@@ -1304,14 +1306,23 @@
           if (uData.ok && uData.imageUrl) uploadedUrls.push(uData.imageUrl);
         }
 
+        const rawUrl = document.getElementById("newUrl").value.trim();
+        let chosenPlat = document.getElementById("newPlatform").value;
+        const lowUrl = rawUrl.toLowerCase();
+        if (lowUrl.includes("xiaohongshu.com") || lowUrl.includes("xhslink.com") || lowUrl.includes("rednote.com")) chosenPlat = "小红书";
+        else if (lowUrl.includes("douyin.com") || lowUrl.includes("iesdouyin.com")) chosenPlat = "抖音";
+        else if (lowUrl.includes("bilibili.com") || lowUrl.includes("b23.tv")) chosenPlat = "哔哩哔哩";
+        else if (lowUrl.includes("youtube.com") || lowUrl.includes("youtu.be")) chosenPlat = "YouTube";
+
+        const rawTitle = document.getElementById("newTitle").value.trim();
         const payload = {
           action: "append",
           token,
           id: newId,
-          url: document.getElementById("newUrl").value.trim(),
-          platform: document.getElementById("newPlatform").value,
+          url: rawUrl,
+          platform: chosenPlat,
           status: document.getElementById("newStatus").value,
-          title: document.getElementById("newTitle").value.trim() || "未命名记录",
+          title: rawTitle || (rawUrl ? "" : "未命名记录"),
           author: document.getElementById("newAuthor").value.trim(),
           tags: document.getElementById("newTags").value.trim(),
           note: document.getElementById("newNote").value.trim(),
