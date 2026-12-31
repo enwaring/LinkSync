@@ -204,6 +204,40 @@
       object-fit: contain;
       display: block;
     }
+    .spotlight-video-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 9 / 14;
+      max-height: 460px;
+      background: #000;
+    }
+    .spotlight-video-wrap iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      display: block;
+    }
+    .media-mode-bar {
+      display: flex;
+      gap: 6px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .mode-pill {
+      padding: 5px 11px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mode-pill.active {
+      background: linear-gradient(135deg, var(--violet), var(--blue));
+      border-color: transparent;
+      color: #fff;
+    }
     .img-nav {
       position: absolute;
       top: 50%;
@@ -488,6 +522,7 @@
       <span class="section-title">🎲 互动抽签卡片</span>
       <span class="section-hint" id="spotHint">点下方按钮随时切一条</span>
     </div>
+    <div class="media-mode-bar" id="mediaModeBar" style="display:none;"></div>
     <div class="spotlight-cover" id="spotCover">
       <div class="cover-fallback">正在加载收藏...</div>
     </div>
@@ -578,7 +613,18 @@
     let activeTab = "recent";
     let currentSpot = null;
     let currentImgIdx = 0;
+    let currentVideoIdx = 0;
+    let spotPlayMode = false;
     let isDemoMode = false;
+
+    function extractDriveId(url) {
+      const s = String(url || "").trim();
+      const m1 = s.match(/\/d\/([a-zA-Z0-9_-]+)/);
+      if (m1) return m1[1];
+      const m2 = s.match(/[?&]id=([a-zA-Z0-9_-]+)/);
+      if (m2) return m2[1];
+      return "";
+    }
 
     function getApiUrl() { return localStorage.getItem("linksync_api_url") || ""; }
     function getToken() { return localStorage.getItem("linksync_token") || ""; }
@@ -644,11 +690,14 @@
       }
       currentSpot = next;
       currentImgIdx = 0;
+      currentVideoIdx = 0;
+      spotPlayMode = false;
       renderSpotlight();
     }
 
     function renderSpotlight() {
       const coverEl = document.getElementById("spotCover");
+      const modeBar = document.getElementById("mediaModeBar");
       const titleEl = document.getElementById("spotTitle");
       const metaEl = document.getElementById("spotMeta");
       const favBtn = document.getElementById("spotFavBtn");
@@ -656,6 +705,7 @@
       const urgentBtn = document.getElementById("spotUrgentBtn");
 
       if (!currentSpot) {
+        modeBar.style.display = "none";
         coverEl.innerHTML = `<div class="cover-fallback">当前筛选下没有记录</div>`;
         titleEl.textContent = "暂无内容";
         metaEl.innerHTML = "";
@@ -664,7 +714,9 @@
 
       const imgs = (currentSpot.imageUrl || "").split(",").map(s => s.trim()).filter(Boolean);
       const vids = (currentSpot.videoUrl || "").split(",").map(s => s.trim()).filter(Boolean);
+      const driveVidIds = vids.map(extractDriveId).filter(Boolean);
       if (currentImgIdx >= imgs.length) currentImgIdx = 0;
+      if (currentVideoIdx >= driveVidIds.length) currentVideoIdx = 0;
       const curSrc = imgs[currentImgIdx] || "";
       const statusPill = currentSpot.status === "加急下载"
         ? `<span class="pill urgent">⚡ 加急中</span>`
@@ -672,24 +724,69 @@
           ? `<span class="pill archived">✓ 已归档</span>`
           : `<span class="pill">待下载</span>`;
 
-      const navHtml = imgs.length > 1
-        ? `<button class="img-nav prev" id="prevImgBtn">‹</button><button class="img-nav next" id="nextImgBtn">›</button>`
-        : "";
+      if (driveVidIds.length > 0) {
+        modeBar.style.display = "flex";
+        let barHtml = `
+          <button class="mode-pill ${!spotPlayMode ? "active" : ""}" id="modeCoverBtn">🖼 封面${imgs.length > 1 ? ` (${imgs.length})` : ""}</button>
+          <button class="mode-pill ${spotPlayMode ? "active" : ""}" id="modeVideoBtn">▶ 网页直接播放</button>
+        `;
+        if (spotPlayMode && driveVidIds.length > 1) {
+          driveVidIds.forEach((_, idx) => {
+            barHtml += `<button class="mode-pill ${idx === currentVideoIdx ? "active" : ""}" data-vidx="${idx}">视频 ${idx + 1}</button>`;
+          });
+        }
+        modeBar.innerHTML = barHtml;
+        document.getElementById("modeCoverBtn").onclick = () => {
+          haptic("light");
+          spotPlayMode = false;
+          renderSpotlight();
+        };
+        document.getElementById("modeVideoBtn").onclick = () => {
+          haptic("medium");
+          if (!spotPlayMode) {
+            spotPlayMode = true;
+            bumpSpotPlayCount();
+          }
+          renderSpotlight();
+        };
+        modeBar.querySelectorAll("[data-vidx]").forEach(b => {
+          b.onclick = () => {
+            haptic("light");
+            currentVideoIdx = Number(b.dataset.vidx) || 0;
+            renderSpotlight();
+          };
+        });
+      } else {
+        modeBar.style.display = "none";
+        spotPlayMode = false;
+      }
 
-      coverEl.innerHTML = `
-        ${curSrc ? `<img class="spotlight-bg" src="${esc(curSrc)}" referrerpolicy="no-referrer" alt="" /><img class="spotlight-main" src="${esc(curSrc)}" referrerpolicy="no-referrer" alt="cover" />` : `<div class="cover-fallback">${esc(currentSpot.title || currentSpot.url)}</div>`}
-        ${navHtml}
-        <div class="cover-badges">
-          <span class="pill">${esc(currentSpot.platform || "其他")}${imgs.length > 1 ? ` · ${currentImgIdx + 1}/${imgs.length}` : ""}</span>
-          ${statusPill}
-        </div>
-      `;
+      if (spotPlayMode && driveVidIds[currentVideoIdx]) {
+        coverEl.innerHTML = `
+          <div class="spotlight-video-wrap">
+            <iframe src="https://drive.google.com/file/d/${driveVidIds[currentVideoIdx]}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe>
+          </div>
+        `;
+      } else {
+        const navHtml = imgs.length > 1
+          ? `<button class="img-nav prev" id="prevImgBtn">‹</button><button class="img-nav next" id="nextImgBtn">›</button>`
+          : "";
 
-      if (imgs.length > 1) {
-        const pBtn = document.getElementById("prevImgBtn");
-        const nBtn = document.getElementById("nextImgBtn");
-        if (pBtn) pBtn.onclick = (e) => { e.stopPropagation(); haptic("light"); currentImgIdx = (currentImgIdx - 1 + imgs.length) % imgs.length; renderSpotlight(); };
-        if (nBtn) nBtn.onclick = (e) => { e.stopPropagation(); haptic("light"); currentImgIdx = (currentImgIdx + 1) % imgs.length; renderSpotlight(); };
+        coverEl.innerHTML = `
+          ${curSrc ? `<img class="spotlight-bg" src="${esc(curSrc)}" referrerpolicy="no-referrer" alt="" /><img class="spotlight-main" src="${esc(curSrc)}" referrerpolicy="no-referrer" alt="cover" />` : `<div class="cover-fallback">${esc(currentSpot.title || currentSpot.url)}</div>`}
+          ${navHtml}
+          <div class="cover-badges">
+            <span class="pill">${esc(currentSpot.platform || "其他")}${imgs.length > 1 ? ` · ${currentImgIdx + 1}/${imgs.length}` : ""}</span>
+            ${statusPill}
+          </div>
+        `;
+
+        if (imgs.length > 1) {
+          const pBtn = document.getElementById("prevImgBtn");
+          const nBtn = document.getElementById("nextImgBtn");
+          if (pBtn) pBtn.onclick = (e) => { e.stopPropagation(); haptic("light"); currentImgIdx = (currentImgIdx - 1 + imgs.length) % imgs.length; renderSpotlight(); };
+          if (nBtn) nBtn.onclick = (e) => { e.stopPropagation(); haptic("light"); currentImgIdx = (currentImgIdx + 1) % imgs.length; renderSpotlight(); };
+        }
       }
 
       titleEl.textContent = currentSpot.title || "无标题记录";
@@ -703,7 +800,11 @@
       favBtn.textContent = f ? "★ 已星标" : "☆ 收藏星标";
       favBtn.classList.toggle("fav-on", f);
 
-      openBtn.textContent = vids.length ? "▶ 看云盘视频" : "🔗 打开原链接";
+      if (driveVidIds.length > 0) {
+        openBtn.textContent = spotPlayMode ? "↗ 云盘新窗口打开" : "▶ 直接播放归档视频";
+      } else {
+        openBtn.textContent = "🔗 打开原链接";
+      }
       if (isArchived(currentSpot)) {
         urgentBtn.textContent = "✅ 已在云盘";
         urgentBtn.disabled = true;
@@ -716,6 +817,16 @@
         urgentBtn.textContent = "⚡ 立即下载";
         urgentBtn.disabled = false;
         urgentBtn.style.opacity = "1";
+      }
+    }
+
+    function bumpSpotPlayCount() {
+      if (!currentSpot) return;
+      currentSpot.playCount = (Number(currentSpot.playCount) || 0) + 1;
+      renderStats();
+      renderCompactList();
+      if (!isDemoMode) {
+        apiCall({ action: "recordPlay", id: currentSpot.id }).catch(() => {});
       }
     }
 
@@ -741,6 +852,8 @@
           haptic("light");
           currentSpot = it;
           currentImgIdx = 0;
+          currentVideoIdx = 0;
+          spotPlayMode = false;
           renderSpotlight();
           document.getElementById("spotlightCard").scrollIntoView({ behavior: "smooth", block: "center" });
         };
@@ -818,17 +931,19 @@
 
     document.getElementById("spotOpenBtn").onclick = () => {
       if (!currentSpot) return;
-      haptic("light");
+      haptic("medium");
       const vids = (currentSpot.videoUrl || "").split(",").map(s => s.trim()).filter(Boolean);
-      const target = vids[0] || currentSpot.url;
-      if (!target) return showToast("该记录没有可用链接");
-      currentSpot.playCount = (Number(currentSpot.playCount) || 0) + 1;
-      renderSpotlight();
-      renderStats();
-      renderCompactList();
-      if (!isDemoMode) {
-        apiCall({ action: "recordPlay", id: currentSpot.id }).catch(() => {});
+      const driveVidIds = vids.map(extractDriveId).filter(Boolean);
+      if (driveVidIds.length > 0 && !spotPlayMode) {
+        spotPlayMode = true;
+        bumpSpotPlayCount();
+        renderSpotlight();
+        return;
       }
+      const target = vids[currentVideoIdx] || vids[0] || currentSpot.url;
+      if (!target) return showToast("该记录没有可用链接");
+      if (!spotPlayMode) bumpSpotPlayCount();
+      renderSpotlight();
       if (tg && tg.openLink) {
         tg.openLink(target);
       } else {
