@@ -751,29 +751,13 @@
 
       if (driveVidIds.length > 0) {
         modeBar.style.display = "flex";
-        let barHtml = `
-          <button class="mode-pill ${!spotPlayMode ? "active" : ""}" id="modeCoverBtn">🖼 封面${imgs.length > 1 ? ` (${imgs.length})` : ""}</button>
-          <button class="mode-pill ${spotPlayMode ? "active" : ""}" id="modeVideoBtn">▶ 网页直接播放</button>
-        `;
-        if (spotPlayMode && driveVidIds.length > 1) {
+        let barHtml = `<button class="mode-pill active" id="modeCoverBtn">🎬 已归档视频${driveVidIds.length > 1 ? ` (${driveVidIds.length}段)` : ""}</button>`;
+        if (driveVidIds.length > 1) {
           driveVidIds.forEach((_, idx) => {
             barHtml += `<button class="mode-pill ${idx === currentVideoIdx ? "active" : ""}" data-vidx="${idx}">视频 ${idx + 1}</button>`;
           });
         }
         modeBar.innerHTML = barHtml;
-        document.getElementById("modeCoverBtn").onclick = () => {
-          haptic("light");
-          spotPlayMode = false;
-          renderSpotlight();
-        };
-        document.getElementById("modeVideoBtn").onclick = () => {
-          haptic("medium");
-          if (!spotPlayMode) {
-            spotPlayMode = true;
-            bumpSpotPlayCount();
-          }
-          renderSpotlight();
-        };
         modeBar.querySelectorAll("[data-vidx]").forEach(b => {
           b.onclick = () => {
             haptic("light");
@@ -783,35 +767,26 @@
         });
       } else {
         modeBar.style.display = "none";
-        spotPlayMode = false;
       }
 
-      if (spotPlayMode && driveVidIds[currentVideoIdx]) {
-        coverEl.innerHTML = `
-          <div class="spotlight-video-wrap">
-            <iframe src="https://drive.google.com/file/d/${driveVidIds[currentVideoIdx]}/preview" allow="autoplay; fullscreen" allowfullscreen></iframe>
-          </div>
-        `;
-      } else {
-        const navHtml = imgs.length > 1
-          ? `<button class="img-nav prev" id="prevImgBtn">‹</button><button class="img-nav next" id="nextImgBtn">›</button>`
-          : "";
+      const navHtml = imgs.length > 1
+        ? `<button class="img-nav prev" id="prevImgBtn">‹</button><button class="img-nav next" id="nextImgBtn">›</button>`
+        : "";
 
-        coverEl.innerHTML = `
-          ${curSrc ? `<img class="spotlight-bg" src="${esc(curSrc)}" referrerpolicy="no-referrer" alt="" /><img class="spotlight-main" src="${esc(curSrc)}" referrerpolicy="no-referrer" alt="cover" />` : `<div class="cover-fallback">${esc(currentSpot.title || currentSpot.url)}</div>`}
-          ${navHtml}
-          <div class="cover-badges">
-            <span class="pill">${esc(currentSpot.platform || "其他")}${imgs.length > 1 ? ` · ${currentImgIdx + 1}/${imgs.length}` : ""}</span>
-            ${statusPill}
-          </div>
-        `;
+      coverEl.innerHTML = `
+        ${curSrc ? `<img class="spotlight-bg" src="${esc(curSrc)}" referrerpolicy="no-referrer" alt="" /><img class="spotlight-main" src="${esc(curSrc)}" referrerpolicy="no-referrer" alt="cover" />` : `<div class="cover-fallback">${esc(currentSpot.title || currentSpot.url)}</div>`}
+        ${navHtml}
+        <div class="cover-badges">
+          <span class="pill">${esc(currentSpot.platform || "其他")}${imgs.length > 1 ? ` · ${currentImgIdx + 1}/${imgs.length}` : ""}</span>
+          ${statusPill}
+        </div>
+      `;
 
-        if (imgs.length > 1) {
-          const pBtn = document.getElementById("prevImgBtn");
-          const nBtn = document.getElementById("nextImgBtn");
-          if (pBtn) pBtn.onclick = (e) => { e.stopPropagation(); haptic("light"); currentImgIdx = (currentImgIdx - 1 + imgs.length) % imgs.length; renderSpotlight(); };
-          if (nBtn) nBtn.onclick = (e) => { e.stopPropagation(); haptic("light"); currentImgIdx = (currentImgIdx + 1) % imgs.length; renderSpotlight(); };
-        }
+      if (imgs.length > 1) {
+        const pBtn = document.getElementById("prevImgBtn");
+        const nBtn = document.getElementById("nextImgBtn");
+        if (pBtn) pBtn.onclick = (e) => { e.stopPropagation(); haptic("light"); currentImgIdx = (currentImgIdx - 1 + imgs.length) % imgs.length; renderSpotlight(); };
+        if (nBtn) nBtn.onclick = (e) => { e.stopPropagation(); haptic("light"); currentImgIdx = (currentImgIdx + 1) % imgs.length; renderSpotlight(); };
       }
 
       titleEl.textContent = currentSpot.title || "无标题记录";
@@ -826,22 +801,25 @@
       favBtn.classList.toggle("fav-on", f);
 
       if (driveVidIds.length > 0) {
-        openBtn.textContent = spotPlayMode ? "↗ 云盘新窗口打开" : "▶ 直接播放归档视频";
-      } else {
-        openBtn.textContent = "🔗 打开原链接";
-      }
-      if (isArchived(currentSpot)) {
-        urgentBtn.textContent = "✅ 已在云盘";
-        urgentBtn.disabled = true;
-        urgentBtn.style.opacity = "0.55";
-      } else if (currentSpot.status === "加急下载") {
-        urgentBtn.textContent = "⚡ 已在加急队列";
-        urgentBtn.disabled = true;
-        urgentBtn.style.opacity = "0.8";
-      } else {
-        urgentBtn.textContent = "⚡ 立即下载";
+        openBtn.textContent = "▶ 云盘打开播放";
+        urgentBtn.textContent = "📥 发到聊天里播";
         urgentBtn.disabled = false;
         urgentBtn.style.opacity = "1";
+      } else {
+        openBtn.textContent = "🔗 打开原链接";
+        if (isArchived(currentSpot)) {
+          urgentBtn.textContent = "✅ 图文已归档";
+          urgentBtn.disabled = true;
+          urgentBtn.style.opacity = "0.55";
+        } else if (currentSpot.status === "加急下载") {
+          urgentBtn.textContent = "⚡ 已在加急队列";
+          urgentBtn.disabled = true;
+          urgentBtn.style.opacity = "0.8";
+        } else {
+          urgentBtn.textContent = "⚡ 立即下载";
+          urgentBtn.disabled = false;
+          urgentBtn.style.opacity = "1";
+        }
       }
     }
 
@@ -1027,16 +1005,9 @@
       if (!currentSpot) return;
       haptic("medium");
       const vids = (currentSpot.videoUrl || "").split(",").map(s => s.trim()).filter(Boolean);
-      const driveVidIds = vids.map(extractDriveId).filter(Boolean);
-      if (driveVidIds.length > 0 && !spotPlayMode) {
-        spotPlayMode = true;
-        bumpSpotPlayCount();
-        renderSpotlight();
-        return;
-      }
       const target = vids[currentVideoIdx] || vids[0] || currentSpot.url;
       if (!target) return showToast("该记录没有可用链接");
-      if (!spotPlayMode) bumpSpotPlayCount();
+      bumpSpotPlayCount();
       renderSpotlight();
       if (tg && tg.openLink) {
         tg.openLink(target);
@@ -1046,8 +1017,22 @@
     };
 
     document.getElementById("spotUrgentBtn").onclick = async () => {
-      if (!currentSpot || isArchived(currentSpot)) return;
+      if (!currentSpot) return;
       haptic("medium");
+      const vids = (currentSpot.videoUrl || "").split(",").map(s => s.trim()).filter(Boolean);
+      // If already archived with video -> send straight to Telegram chat for native playback!
+      if (vids.length > 0) {
+        bumpSpotPlayCount();
+        const sid = String(currentSpot.id || "").slice(0, 8);
+        const deepLink = `https://t.me/enrique_linksync_bot?start=fetch_${encodeURIComponent(sid)}`;
+        if (tg && tg.openTelegramLink) {
+          tg.openTelegramLink(deepLink);
+        } else {
+          window.open(deepLink, "_blank", "noopener");
+        }
+        return;
+      }
+      if (isArchived(currentSpot)) return;
       if (isDemoMode) return showToast("Demo：连接真实表格后可触发服务器 1 分钟加急下载");
       try {
         const res = await apiCall({ action: "urgentDownload", id: currentSpot.id });
