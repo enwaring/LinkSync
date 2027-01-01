@@ -1270,8 +1270,17 @@
 
     function closeDetail() {
       document.getElementById("detailModal").classList.remove("open");
+      // Immediately destroy video / BGM iframes so background audio stops
+      const mediaEl = document.getElementById("modalMedia");
+      if (mediaEl) mediaEl.innerHTML = "";
       window._activeModalUpload = null;
     }
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape" && document.getElementById("detailModal").classList.contains("open")) {
+        closeDetail();
+      }
+    });
 
     document.addEventListener("paste", (e) => {
       if (!document.getElementById("detailModal").classList.contains("open")) return;
