@@ -844,6 +844,14 @@
       }
     }
 
+    function parseTsMs(ts) {
+      const s = String(ts || "").trim();
+      if (!s) return 0;
+      const normalized = s.includes("T") ? s : s.replace(" ", "T");
+      const ms = Date.parse(normalized);
+      return Number.isNaN(ms) ? 0 : ms;
+    }
+
     function renderCompactList() {
       const box = document.getElementById("compactList");
       const pool = getPool();
@@ -867,17 +875,13 @@
       let list = [...pool];
       if (activeTab === "archived") {
         list = [...archivedPool].sort((a, b) => {
-          const ta = String(a.archivedAt || "");
-          const tb = String(b.archivedAt || "");
-          if (ta !== tb) return tb.localeCompare(ta);
-          return String(b.timestamp || "").localeCompare(String(a.timestamp || ""));
+          const ta = parseTsMs(a.archivedAt);
+          const tb = parseTsMs(b.archivedAt);
+          if (ta !== tb) return tb - ta;
+          return parseTsMs(b.timestamp) - parseTsMs(a.timestamp);
         });
       } else if (activeTab === "failed") {
-        list = [...failedPool].sort((a, b) => {
-          const ta = String(a.archivedAt || a.timestamp || "");
-          const tb = String(b.archivedAt || b.timestamp || "");
-          return tb.localeCompare(ta);
-        });
+        list = [...failedPool].sort((a, b) => parseTsMs(b.archivedAt || b.timestamp) - parseTsMs(a.archivedAt || a.timestamp));
       } else if (activeTab === "queue") {
         // Mirror exact AWS archiver.py order: urgent first, then newest timestamp first (next-to-download at top!)
         list = [...queuePool].sort((a, b) => {
@@ -885,18 +889,16 @@
           const ub = isUrgItem(b) ? 0 : 1;
           if (ua !== ub) return ua - ub;
           if (ua === 0) {
-            const ta = String(a.archivedAt || a.timestamp || "");
-            const tb = String(b.archivedAt || b.timestamp || "");
-            return tb.localeCompare(ta);
+            return parseTsMs(b.archivedAt || b.timestamp) - parseTsMs(a.archivedAt || a.timestamp);
           }
-          return String(b.timestamp || "").localeCompare(String(a.timestamp || ""));
+          return parseTsMs(b.timestamp) - parseTsMs(a.timestamp);
         });
       } else if (activeTab === "top") {
         list.sort((a, b) => (Number(b.playCount) || 0) - (Number(a.playCount) || 0));
       } else if (activeTab === "fav") {
         list = list.filter(isFav);
       } else {
-        list.sort((a, b) => String(b.timestamp || "").localeCompare(String(a.timestamp || "")));
+        list.sort((a, b) => parseTsMs(b.timestamp) - parseTsMs(a.timestamp));
       }
 
       const slice = list.slice(0, 20);

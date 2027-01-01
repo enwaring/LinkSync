@@ -653,6 +653,15 @@
       }
     }
 
+    function parseTsMs(ts) {
+      const s = String(ts || "").trim();
+      if (!s) return 0;
+      // Handle both UTC ISO ("2026-12-31T23:34:15Z") and local ("2026-12-31 21:11:50")
+      const normalized = s.includes("T") ? s : s.replace(" ", "T");
+      const ms = Date.parse(normalized);
+      return Number.isNaN(ms) ? 0 : ms;
+    }
+
     function getFilteredItems() {
       const q = searchInput.value.trim().toLowerCase();
       const filtered = allItems.filter(item => {
@@ -669,7 +678,7 @@
       if (sortByPlayCount) {
         filtered.sort((a, b) => (Number(b.playCount) || 0) - (Number(a.playCount) || 0));
       } else {
-        filtered.sort((a, b) => String(b.timestamp || "").localeCompare(String(a.timestamp || "")));
+        filtered.sort((a, b) => parseTsMs(b.timestamp) - parseTsMs(a.timestamp));
       }
       return filtered;
     }
